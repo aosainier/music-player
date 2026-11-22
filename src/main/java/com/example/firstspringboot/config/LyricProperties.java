@@ -1,0 +1,53 @@
+package com.example.firstspringboot.config;
+
+import lombok.Data;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+/**
+ * 歌词相关配置，对应 application.yml 里的 lyric 节点
+ */
+@Data
+@Component
+@Validated
+@ConfigurationProperties(prefix = "lyric")
+public class LyricProperties {
+
+    /** 后端本地音乐目录（相对项目根目录），歌曲 url 里的文件名会在此目录下查找 */
+    private String musicDir = "uploads/music";
+
+    /** Redis 故障后暂停访问缓存的时间（秒）。 */
+    @Min(value = 1, message = "歌词缓存重试间隔必须大于零")
+    private long cacheRetrySeconds = 5;
+
+    @Valid
+    private Generation generation = new Generation();
+
+    @Data
+    public static class Generation {
+        private boolean enabled = true;
+        private String python = "python";
+        private String script = "whisper/lyric_job.py";
+        private String alignmentDir = "alignment-service";
+        private String model = "small";
+        private String retryModel = "medium";
+        /** HuggingFace 模型缓存目录；留空继承 JVM 进程自身的环境变量。 */
+        private String hfHubCache = "";
+        /** 每 IP 每小时允许触发的新增歌词任务入队数（滑动窗口），防匿名遍历歌曲刷转写。 */
+        @Min(value = 1, message = "歌词入队限流必须大于零")
+        private int enqueueIpHourlyLimit = 20;
+        @Min(1)
+        private int maxAttempts = 2;
+        @Min(1)
+        private long timeoutSeconds = 900;
+        @Min(1)
+        private long retryDelaySeconds = 15;
+        @Min(1)
+        private long failedRetryCooldownSeconds = 300;
+        @Min(1)
+        private long cacheSeconds = 60;
+    }
+}

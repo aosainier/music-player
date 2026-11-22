@@ -1,0 +1,7 @@
+# -*- coding: utf-8 -*-
+# 第一阶段:Python 3.11 + FFmpeg(需本机另装并加 PATH) + faster-whisper
+fastapi==0.115.*
+uvicorn==0.30.*
+pydantic==2.*
+faster-whisper==1.*
+opencc-python-reimplemented  # 繁转简优先，无则用内置映射兜底

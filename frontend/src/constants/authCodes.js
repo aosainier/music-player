@@ -1,0 +1,7 @@
+export const AUTH_CODES = Object.freeze({
+    CAPTCHA_REQUIRED: 460,
+    CAPTCHA_INVALID: 461,
+    PASSWORD_INVALID: 462,
+    SMS_INVALID: 463,
+    SMS_EXPIRED: 464
+})

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.SongCommentMapper">
+    <!-- 参数均通过绑定传入，不拼接用户输入。 -->
+    <select id="selectCommentPage" resultType="com.example.firstspringboot.vo.SongCommentVO">
+        SELECT c.id, c.user_id AS userId, c.parent_id AS parentId,
+               c.content, c.created_at AS createdAt,
+               COALESCE(u.nickname, '示例听众') AS nickname, u.avatar,
+               (SELECT COUNT(*) FROM song_comment_like l WHERE l.comment_id = c.id) AS likeCount,
+               (SELECT COUNT(*) FROM song_comment_like l
+                WHERE l.comment_id = c.id AND l.user_id = #{viewerId}) AS liked,
+               (SELECT COUNT(*) FROM song_comment r WHERE r.parent_id = c.id AND r.content != '[该评论已删除]') AS replyCount
+        FROM song_comment c
+        LEFT JOIN user u ON u.id = c.user_id
+        WHERE c.song_id = #{songId}
+          AND c.content != '[该评论已删除]'
+          AND (c.parent_id IS NULL OR EXISTS (
+              SELECT 1 FROM song_comment parent
+              WHERE parent.id = c.parent_id AND parent.song_id = c.song_id
+                AND parent.content != '[该评论已删除]'
+          ))
+        <choose>
+            <when test="parentId != null">AND c.parent_id = #{parentId}</when>
+            <otherwise>AND c.parent_id IS NULL</otherwise>
+        </choose>
+        <if test="before != null and before > 0">AND c.id &lt; #{before}</if>
+        ORDER BY c.id DESC
+        LIMIT #{limit}
+    </select>
+    <select id="countVisible" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM song_comment c
+        WHERE c.song_id = #{songId} AND c.content != '[该评论已删除]'
+          AND (c.parent_id IS NULL OR EXISTS (
+              SELECT 1 FROM song_comment parent
+              WHERE parent.id = c.parent_id AND parent.song_id = c.song_id
+                AND parent.content != '[该评论已删除]'
+          ))
+    </select>
+</mapper>

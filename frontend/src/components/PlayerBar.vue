@@ -1,0 +1,855 @@
+<template>
+    <div class="player-bar">
+        <!-- 进度条：hover 预览 + 拖动 seek，tooltip 显示 xx:xx / xx:xx -->
+        <div
+            ref="progressBar"
+            class="top-progress"
+            :class="{ active: showProgressTime || isScrubbing }"
+            @mouseenter="handleProgressMouseEnter"
+            @mousemove="handleProgressMouseMove"
+            @mouseleave="handleProgressMouseLeave"
+            @mousedown="startScrub"
+        >
+            <div class="progress-track"></div>
+            <div
+                v-if="showPreview"
+                class="progress-preview"
+                :style="{ width: previewPercent + '%' }"
+            ></div>
+            <div class="progress-fill" :style="{ width: playPercent + '%' }"></div>
+            <div v-if="duration" class="progress-dot" :style="{ left: dotPercent + '%' }"></div>
+
+            <div
+                v-if="showTooltip"
+                class="progress-time-tooltip"
+                :style="{ left: tooltipX + 'px' }"
+            >
+                {{ formatTime(tooltipTime) }} / {{ formatTime(duration) }}
+            </div>
+        </div>
+
+        <!-- 歌曲信息 -->
+        <div class="song-info" title="点击打开歌词" @click="openLyric">
+            <img :src="currentSong.cover" :alt="currentSong.name" />
+            <div class="song-text">
+                <div class="song-name">{{ currentSong.name }}</div>
+                <div class="artist">{{ currentSong.artist }}</div>
+                <div v-if="currentSong.composer" class="composer">
+                    作曲：{{ currentSong.composer }}
+                </div>
+                <div v-if="currentSong.album" class="album">{{ currentSong.album }}</div>
+            </div>
+        </div>
+
+        <!-- 喜欢 + 评论入口（评论打开主界面评论面板） -->
+        <div class="song-stats">
+            <button
+                class="stat-button"
+                :class="{ liked: songLiked, 'state-pending': !likeReady }"
+                :disabled="songLikeBusy"
+                :title="songLiked ? '取消喜欢' : '喜欢'"
+                @click="toggleSongLike"
+            >
+                <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    :fill="songLiked ? 'currentColor' : 'none'"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path
+                        d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"
+                    />
+                </svg>
+            </button>
+            <button
+                class="stat-button"
+                :disabled="!currentSong.id"
+                title="歌曲评论"
+                aria-label="打开歌曲评论"
+                @click="openComments"
+            >
+                <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                >
+                    <path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a9 9 0 0 1 18 0Z" />
+                    <path d="M7 9h9M7 13h6" />
+                </svg>
+                <span v-if="commentCount != null">{{ formatCount(commentCount) }}</span>
+            </button>
+        </div>
+
+        <!-- 播放控制 -->
+        <div class="player">
+            <div class="controls">
+                <PlaybackMode />
+                <button
+                    class="control-button"
+                    :disabled="player.queue.length < 2"
+                    @click="previous"
+                    title="上一首"
+                >
+                    <PlaybackIcon name="previous" />
+                </button>
+                <button class="play" @click="togglePlay" title="播放 / 暂停">
+                    <PlaybackIcon :name="isPlaying ? 'pause' : 'play'" />
+                </button>
+                <button
+                    class="control-button"
+                    :disabled="player.queue.length < 2"
+                    @click="next"
+                    title="下一首"
+                >
+                    <PlaybackIcon name="next" />
+                </button>
+            </div>
+        </div>
+
+        <!-- 右侧操作 -->
+        <div class="actions">
+            <VolumeControl />
+            <button class="action-button" title="播放列表">☰</button>
+        </div>
+
+        <audio
+            :volume="player.volume"
+            :muted="player.isMuted"
+            ref="audio"
+            :src="currentSong.url"
+            @timeupdate="updateTime"
+            @loadedmetadata="loaded"
+            @play="handlePlay"
+            @pause="handlePause"
+            @ended="handleEnded"
+        ></audio>
+    </div>
+</template>
+
+<script setup>
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import defaultCover from '../assets/default.jpg'
+import VolumeControl from './VolumeControl.vue'
+import PlaybackMode from './PlaybackMode.vue'
+import PlaybackIcon from './PlaybackIcon.vue'
+import { commentCounts, setCommentCount } from '../utils/commentCounts'
+import { recordRecent } from '../utils/musicLibrary'
+import { reportPlay, getCommentCount, getLikedSongs } from '../api/song'
+import { useSongLike } from '../composables/useSongLike'
+import { formatCount } from '../utils/format'
+import { getSongKey } from '../utils/song'
+import {
+    player,
+    setSong,
+    setCurrentTime,
+    setDuration,
+    setPlaying,
+    loadLocalMetadata,
+    restorePlayback,
+    savePlayback,
+    setQueue,
+    trackKey
+} from '../utils/player'
+
+restorePlayback()
+let resumeTime = player.currentTime
+let lastSavedAt = 0
+watch(
+    () => [player.song, player.isPlaying, player.volume, player.isMuted, player.mode, player.queue],
+    savePlayback,
+    {
+        deep: true
+    }
+)
+watch(
+    () => player.currentTime,
+    () => {
+        if (Date.now() - lastSavedAt > 2000) {
+            savePlayback()
+            lastSavedAt = Date.now()
+        }
+    }
+)
+
+const emit = defineEmits(['open-lyric', 'open-comments'])
+const audio = ref(null)
+
+// 直接使用全局 player 状态
+const currentSong = computed(() => player.song)
+const isPlaying = computed(() => player.isPlaying)
+const currentTime = computed(() => player.currentTime)
+const duration = computed(() => player.duration)
+
+// 喜欢 + 评论计数（与全屏歌词页同源，爱心一处切换两处同步）
+const {
+    liked: songLiked,
+    ready: likeReady,
+    likeCount: songLikeCount,
+    busy: songLikeBusy,
+    toggle: toggleSongLike
+} = useSongLike(() => currentSong.value)
+
+const commentCount = computed(() => commentCounts[String(currentSong.value?.id)])
+watch(
+    () => currentSong.value?.id,
+    async (id) => {
+        if (!id) return
+        try {
+            const previous = commentCounts[String(id)]
+            const count = await getCommentCount(id)
+            if (commentCounts[String(id)] === previous) setCommentCount(id, count)
+        } catch {
+            /* 徽标拉取失败静默为 0 */
+        }
+    },
+    { immediate: true }
+)
+
+const openComments = () => {
+    if (!currentSong.value.id) return
+    emit('open-comments', { ...currentSong.value })
+}
+
+// 进度条 hover / 拖动
+const progressBar = ref(null)
+const showProgressTime = ref(false)
+const isScrubbing = ref(false)
+const hoverRatio = ref(0)
+
+const playPercent = computed(() =>
+    duration.value > 0 ? Math.min(100, Math.max(0, (currentTime.value / duration.value) * 100)) : 0
+)
+// hover 或拖动时显示预览位置，否则只显示播放进度
+const showPreview = computed(
+    () => duration.value > 0 && (showProgressTime.value || isScrubbing.value)
+)
+const previewPercent = computed(() => Math.min(100, Math.max(0, hoverRatio.value * 100)))
+const dotPercent = computed(() => (showPreview.value ? previewPercent.value : playPercent.value))
+const showTooltip = computed(
+    () => duration.value > 0 && (showProgressTime.value || isScrubbing.value)
+)
+const tooltipTime = computed(() => hoverRatio.value * (duration.value || 0))
+const tooltipX = computed(() => {
+    if (!progressBar.value || !duration.value) return 0
+    const w = progressBar.value.clientWidth
+    return Math.min(Math.max(hoverRatio.value * w, 48), w - 48)
+})
+
+const ratioFromEvent = (event) => {
+    const rect = progressBar.value.getBoundingClientRect()
+    return Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+}
+
+const seekToRatio = (ratio) => {
+    if (!audio.value || !duration.value) return
+    const t = ratio * duration.value
+    audio.value.currentTime = t
+    setCurrentTime(t)
+}
+
+const handleProgressMouseEnter = () => {
+    if (duration.value) showProgressTime.value = true
+}
+
+const handleProgressMouseLeave = () => {
+    if (!isScrubbing.value) showProgressTime.value = false
+}
+
+const handleProgressMouseMove = (event) => {
+    if (!duration.value || !progressBar.value) return
+    hoverRatio.value = ratioFromEvent(event)
+    showProgressTime.value = true
+    if (isScrubbing.value) seekToRatio(hoverRatio.value)
+}
+
+const startScrub = (event) => {
+    if (!duration.value || !progressBar.value) return
+    isScrubbing.value = true
+    hoverRatio.value = ratioFromEvent(event)
+    seekToRatio(hoverRatio.value)
+    window.addEventListener('mousemove', handleProgressMouseMove)
+    window.addEventListener('mouseup', stopScrub)
+}
+
+const stopScrub = () => {
+    isScrubbing.value = false
+    showProgressTime.value = false
+    window.removeEventListener('mousemove', handleProgressMouseMove)
+    window.removeEventListener('mouseup', stopScrub)
+}
+
+let playVersion = 0
+const playNewSong = (event) => {
+    const song = event.detail?.song ?? event.detail
+    if (!song?.url) return
+    setQueue(song, event.detail.queue)
+    playTrack(song)
+}
+
+const playTrack = async (song, countPlay = true) => {
+    const version = ++playVersion
+
+    resumeTime = 0
+    if (countPlay) reportPlay(song.id ?? song.songId)
+
+    setSong({
+        ...song,
+        id: song.id ?? song.songId ?? null,
+        name: song.name || '读取歌曲信息中...',
+        artist: song.artist || song.singer || '未知歌手',
+        album: song.album || '未知专辑',
+        cover: song.cover || defaultCover
+    })
+
+    setCurrentTime(0)
+    setDuration(0)
+    setPlaying(false)
+    hoverRatio.value = 0
+    showProgressTime.value = false
+
+    // 读 mp3 内嵌 ID3：封面/专辑等库里有就以库为准，缺的用文件内嵌的补（如封面图）
+    loadLocalMetadata(song.url)
+
+    if (!audio.value) return
+
+    // 等 Vue 把新 url 刷进 <audio :src> 再加载，否则 src 还是旧值（首次为空串），
+    // load()/play() 会静默失败，表现为"点了没反应"
+    await nextTick()
+    if (version !== playVersion || !audio.value) return
+    audio.value.load()
+
+    try {
+        await audio.value.play()
+    } catch {
+        if (version === playVersion) setPlaying(false)
+    }
+}
+
+/** 广播播放状态给首页等处的歌曲行（▶/⏸ 图标同步） */
+const notifyPlayState = (playing) => {
+    window.dispatchEvent(
+        new CustomEvent('play-state-change', {
+            detail: { songKey: getSongKey(player.song), playing }
+        })
+    )
+}
+
+const handlePlay = () => {
+    recordRecent(player.song)
+    setPlaying(true)
+    notifyPlayState(true)
+}
+
+const handlePause = () => {
+    setPlaying(false)
+    notifyPlayState(false)
+}
+const handleTogglePlay = () => togglePlay()
+
+const togglePlay = async () => {
+    if (!audio.value || !currentSong.value.url) return
+
+    if (audio.value.paused) {
+        try {
+            await audio.value.play()
+        } catch {}
+        return
+    }
+
+    audio.value.pause()
+}
+
+const updateTime = () => {
+    if (!audio.value) return
+    setCurrentTime(audio.value.currentTime)
+}
+
+const loaded = () => {
+    if (!audio.value) return
+    setDuration(audio.value.duration)
+    if (resumeTime > 0 && Number.isFinite(audio.value.duration)) {
+        const restored = resumeTime < audio.value.duration ? resumeTime : 0
+        audio.value.currentTime = restored
+        setCurrentTime(restored)
+        resumeTime = 0
+    }
+}
+
+const handleEnded = () => {
+    setPlaying(false)
+    setCurrentTime(0)
+    changeTrack(1, true)
+}
+
+let changeVersion = 0
+async function changeTrack(direction, ended = false) {
+    const change = ++changeVersion
+    const version = playVersion
+    const { queue, mode, song } = player
+    if (ended && mode === 'repeat') {
+        await playTrack(song, false)
+        return
+    }
+    if (queue.length < 2) return
+
+    const current = queue.findIndex((track) => trackKey(track) === trackKey(song))
+    if (current < 0) return
+    if (mode === 'shuffle' || mode === 'heart') {
+        const candidates = queue.filter((track) => trackKey(track) !== trackKey(song))
+        let pool = candidates
+        if (mode === 'heart') {
+            try {
+                const liked = new Set((await getLikedSongs()).map(trackKey))
+                const favorites = candidates.filter((track) => liked.has(trackKey(track)))
+                pool = [...candidates, ...favorites, ...favorites]
+            } catch {
+                // 收藏暂时不可用时，仍可在当前队列内随机切歌。
+            }
+        }
+        if (change !== changeVersion || version !== playVersion || mode !== player.mode) return
+        await playTrack(pool[Math.floor(Math.random() * pool.length)])
+        return
+    }
+
+    const target = current + direction
+    if (ended && target >= queue.length) return
+    await playTrack(queue[(target + queue.length) % queue.length])
+}
+
+const previous = () => changeTrack(-1)
+const next = () => changeTrack(1)
+
+const openLyric = () => {
+    emit('open-lyric', { ...currentSong.value })
+}
+
+const formatTime = (time) => {
+    if (!time || !Number.isFinite(time)) return '00:00'
+
+    const minutes = Math.floor(time / 60)
+    const seconds = Math.floor(time % 60)
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+}
+
+onMounted(() => {
+    window.addEventListener('pagehide', savePlayback)
+    if (player.song.url) loadLocalMetadata(player.song.url)
+    window.addEventListener('play-song', playNewSong)
+    window.addEventListener('previous-song', previous)
+    window.addEventListener('next-song', next)
+    window.addEventListener('toggle-play', handleTogglePlay)
+    window.addEventListener('seek-audio', handleSeekAudio)
+})
+
+onUnmounted(() => {
+    savePlayback()
+    window.removeEventListener('pagehide', savePlayback)
+    ++playVersion
+    window.removeEventListener('play-song', playNewSong)
+    window.removeEventListener('previous-song', previous)
+    window.removeEventListener('next-song', next)
+    window.removeEventListener('toggle-play', handleTogglePlay)
+    window.removeEventListener('seek-audio', handleSeekAudio)
+    window.removeEventListener('mousemove', handleProgressMouseMove)
+    window.removeEventListener('mouseup', stopScrub)
+})
+
+const handleSeekAudio = (event) => {
+    if (!audio.value) return
+
+    const time = Number(event.detail?.time)
+
+    if (!Number.isFinite(time)) return
+
+    const maxTime = duration.value || audio.value.duration
+
+    if (!maxTime) return
+
+    const targetTime = Math.max(0, Math.min(time, maxTime))
+
+    audio.value.currentTime = targetTime
+    if (event.detail?.play && audio.value.paused) togglePlay()
+
+    // 立即同步全局状态
+    setCurrentTime(targetTime)
+}
+</script>
+
+<style scoped>
+.state-pending svg {
+    visibility: hidden;
+}
+
+.stat-button svg {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+.player-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9999;
+    height: 75px;
+    display: flex;
+    align-items: center;
+    padding: 0 35px;
+    box-sizing: border-box;
+    background: #fff;
+    border-top: 1px solid #eee;
+    box-shadow: 0 -3px 15px rgba(0, 0, 0, 0.05);
+}
+
+/* 进度条（网易云式：hover 变粗 + 预览 + 时间 tooltip） */
+.top-progress {
+    position: absolute;
+    top: -9px;
+    left: 0;
+    right: 0;
+    height: 21px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    z-index: 20;
+}
+
+.progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: #e5e5e5;
+    transition: height 0.15s ease;
+}
+
+.top-progress.active .progress-track {
+    height: 6px;
+}
+
+.progress-fill,
+.progress-preview {
+    position: absolute;
+    left: 0;
+    height: 3px;
+    pointer-events: none;
+    transition: height 0.15s ease;
+}
+
+.top-progress.active .progress-fill,
+.top-progress.active .progress-preview {
+    height: 6px;
+}
+
+.progress-fill {
+    background: #f12727;
+    z-index: 2;
+}
+
+.progress-preview {
+    background: rgba(241, 39, 39, 0.3);
+    z-index: 1;
+}
+
+.progress-dot {
+    position: absolute;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    border: 1px solid #ddd;
+    box-sizing: border-box;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+    transform: translate(-50%, -50%) scale(0.6);
+    opacity: 0;
+    z-index: 6;
+    pointer-events: none;
+    transition:
+        opacity 0.15s ease,
+        transform 0.15s ease;
+}
+
+.top-progress.active .progress-dot {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+}
+
+.progress-time-tooltip {
+    position: absolute;
+    bottom: 22px;
+    min-width: 96px;
+    padding: 5px 12px;
+    border-radius: 12px;
+    box-sizing: border-box;
+    background: rgba(0, 0, 0, 0.85);
+    color: #fff;
+    font-size: 12px;
+    line-height: 18px;
+    text-align: center;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    z-index: 30;
+    pointer-events: none;
+}
+
+/* 歌曲信息 */
+.song-info {
+    width: auto;
+    max-width: 230px;
+    display: flex;
+    align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
+    cursor: pointer;
+    padding: 4px 8px;
+    margin-left: -8px;
+    border-radius: 8px;
+}
+
+.song-info img {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    object-fit: cover;
+    border-radius: 50%;
+}
+
+.song-text {
+    min-width: 0;
+    margin-left: 12px;
+    max-width: 150px;
+}
+
+.song-name,
+.album {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.song-name {
+    margin-bottom: 5px;
+    color: #333;
+    font-size: 14px;
+}
+
+.artist {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: #999;
+    font-size: 12px;
+}
+
+.composer {
+    margin-top: 3px;
+    color: #bbb;
+    font-size: 11px;
+}
+
+.album {
+    margin-top: 3px;
+    color: #bbb;
+    font-size: 11px;
+}
+
+/* 播放控制 */
+.player {
+    flex: 1;
+    max-width: 700px;
+    display: flex;
+    justify-content: center;
+    margin: 0 auto;
+}
+
+.controls {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+
+.control-button,
+.action-button,
+.controls .play {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    cursor: pointer;
+    font-size: 18px;
+}
+
+.control-button,
+.action-button {
+    background: transparent;
+    transition:
+        color 0.2s,
+        transform 0.2s;
+}
+
+.control-button {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    color: #555;
+}
+
+.action-button {
+    padding: 5px;
+    color: #777;
+}
+
+.control-button:hover,
+.action-button:hover {
+    color: #333;
+}
+
+.control-button:hover,
+.action-button:hover,
+.controls .play:hover {
+    transform: none;
+}
+
+.controls .play {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border-radius: 50%;
+    background: #f12727;
+    color: #fff;
+    transition:
+        transform 0.2s,
+        background 0.2s;
+}
+
+.controls .play:hover {
+    background: #e51f1f;
+}
+
+/* 右侧操作 */
+.actions {
+    width: 180px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 20px;
+    flex-shrink: 0;
+}
+
+audio {
+    display: none;
+}
+
+/* 响应式 */
+@media (max-width: 900px) {
+    .player-bar {
+        padding: 0 20px;
+    }
+
+    .song-info {
+        width: auto;
+        max-width: 190px;
+    }
+
+    .actions {
+        width: 120px;
+        gap: 10px;
+    }
+
+    .player {
+        max-width: 500px;
+    }
+}
+
+@media (max-width: 700px) {
+    .song-info {
+        width: auto;
+        max-width: 150px;
+    }
+
+    .song-info img {
+        width: 45px;
+        height: 45px;
+    }
+
+    .actions {
+        width: auto;
+    }
+
+    .actions .action-button {
+        display: none;
+    }
+
+    .controls {
+        gap: 15px;
+    }
+}
+
+/* 喜欢 + 评论入口（歌曲信息与播放控制之间） */
+.song-stats {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-left: 16px;
+    flex-shrink: 0;
+}
+
+.stat-button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    background: transparent;
+    padding: 5px 0;
+    color: #777;
+    font-size: 17px;
+    cursor: pointer;
+    transition:
+        color 0.2s,
+        transform 0.2s;
+}
+
+.stat-button:hover {
+    color: #333;
+    transform: none;
+}
+
+.stat-button span {
+    font-size: 12px;
+    color: #999;
+}
+
+.stat-button.liked,
+.stat-button.liked span {
+    color: #f12727;
+}
+
+.stat-button:disabled {
+    opacity: 1;
+    cursor: default;
+    transform: none;
+}
+
+@media (max-width: 900px) {
+    .song-stats {
+        gap: 10px;
+        margin-left: 8px;
+    }
+}
+
+@media (max-width: 700px) {
+    .stat-button span {
+        display: none;
+    }
+}
+</style>

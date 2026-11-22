@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.SongCommentLikeMapper">
+    <!-- 联合主键冲突时保持已有点赞，实现幂等写入。 -->
+    <insert id="insertIfAbsent">
+        INSERT INTO song_comment_like (comment_id, user_id)
+        VALUES (#{commentId}, #{userId})
+        ON DUPLICATE KEY UPDATE user_id = user_id
+    </insert>
+    <delete id="deleteLike">
+        DELETE FROM song_comment_like
+        WHERE comment_id = #{commentId} AND user_id = #{userId}
+    </delete>
+</mapper>

@@ -1,0 +1,64 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+application-local.yml
+application-local.yaml
+application-local.properties
+
+# Local media, diagnostics, and development state
+/uploads/
+*.log
+/logs/
+/.superpowers/
+
+# Python worker artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+/result.json
+/result.lrc
+/alignment-service/result*.json
+/alignment-service/result*.lrc
+/alignment-service/api_result.json
+
+# Local-only documents and tool config not part of the open-source release
+/docs/superpowers/
+/docs/resume-notes.md
+.zcodeignore
