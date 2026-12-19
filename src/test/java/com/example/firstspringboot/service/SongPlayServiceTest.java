@@ -1,0 +1,255 @@
+package com.example.firstspringboot.service;
+
+import com.example.firstspringboot.dto.PlayReportDTO;
+import com.example.firstspringboot.entity.Song;
+import com.example.firstspringboot.entity.SongPlayEvent;
+import com.example.firstspringboot.exception.BusinessException;
+import com.example.firstspringboot.mapper.SongMapper;
+import com.example.firstspringboot.mapper.SongPlayEventMapper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class SongPlayServiceTest {
+
+    private static final String EVENT_ID = "event-1";
+    private static final long SONG_ID = 17L;
+    private static final long USER_ID = 42L;
+    private static final String CLIENT_IP = "192.0.2.10";
+    private static final String USER_KEY = "play:dedup:42:17";
+    private static final String GUEST_KEY = "play:dedup:192.0.2.10:17";
+    private static final Duration WINDOW = Duration.ofMinutes(5);
+
+    @Mock
+    private SongMapper songs;
+    @Mock
+    private SongPlayEventMapper events;
+    @Mock
+    private RedisTemplate<String, String> redis;
+    @Mock
+    private ValueOperations<String, String> values;
+    @Mock
+    private PlatformTransactionManager transactionManager;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    private final SimpleTransactionStatus transaction = new SimpleTransactionStatus();
+
+    @ParameterizedTest
+    @CsvSource({
+            "29, 60", "29, 120", "29, 59", "14, 30", "0, 1"
+    })
+    void ignoresPlayBelowThreshold(int played, int duration) {
+        service().report(report(played, duration), USER_ID, CLIENT_IP);
+
+        verifyNoInteractions(songs, events, redis, transactionManager, eventPublisher);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "30, 60", "30, 120", "30, 59", "15, 30", "1, 1"
+    })
+    void countsAtThreshold(int played, int duration) {
+        givenSongDuration(null);
+        givenRedisResult(USER_KEY, true);
+        givenTransaction();
+        when(events.insert(any(SongPlayEvent.class))).thenReturn(1);
+        when(songs.update(isNull(), any())).thenReturn(1);
+
+        service().report(report(played, duration), USER_ID, CLIENT_IP);
+
+        ArgumentCaptor<SongPlayEvent> eventCaptor = ArgumentCaptor.forClass(SongPlayEvent.class);
+        ArgumentCaptor<SongPlayRecorded> rankEventCaptor = ArgumentCaptor.forClass(SongPlayRecorded.class);
+        InOrder writes = inOrder(events, songs, eventPublisher, transactionManager);
+        writes.verify(events).insert(eventCaptor.capture());
+        writes.verify(songs).update(isNull(), any());
+        writes.verify(eventPublisher).publishEvent(rankEventCaptor.capture());
+        writes.verify(transactionManager).commit(transaction);
+        SongPlayEvent event = eventCaptor.getValue();
+        assertThat(event.getEventId()).isEqualTo(EVENT_ID);
+        assertThat(event.getSongId()).isEqualTo(SONG_ID);
+        assertThat(event.getUserId()).isEqualTo(USER_ID);
+        assertThat(event.getPlayDuration()).isEqualTo(played);
+        assertThat(rankEventCaptor.getValue().songId()).isEqualTo(SONG_ID);
+        assertThat(event.getCreatedAt().getNano()).isZero();
+        assertThat(rankEventCaptor.getValue().day()).isEqualTo(event.getCreatedAt().toLocalDate());
+    }
+
+    @Test
+    void thresholdUsesTheReportedSongDuration() {
+        givenSongDuration(120);
+        givenRedisResult(USER_KEY, true);
+        givenTransaction();
+        when(events.insert(any(SongPlayEvent.class))).thenReturn(1);
+        when(songs.update(isNull(), any())).thenReturn(1);
+
+        service().report(report(15, 30), USER_ID, CLIENT_IP);
+
+        verify(events).insert(any(SongPlayEvent.class));
+        verify(songs).update(isNull(), any());
+    }
+
+    @Test
+    void guestUsesIpForWindowAndWritesEventWithoutUserId() {
+        givenSongDuration(60);
+        givenRedisResult(GUEST_KEY, true);
+        givenTransaction();
+        when(events.insert(any(SongPlayEvent.class))).thenReturn(1);
+        when(songs.update(isNull(), any())).thenReturn(1);
+
+        service().report(report(30, 60), null, CLIENT_IP);
+
+        verify(values).setIfAbsent(eq(GUEST_KEY), anyString(), eq(WINDOW));
+        ArgumentCaptor<SongPlayEvent> eventCaptor = ArgumentCaptor.forClass(SongPlayEvent.class);
+        verify(events).insert(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().getUserId()).isNull();
+    }
+
+    @Test
+    void ignoresDifferentEventInSameFiveMinuteWindow() {
+        givenSongDuration(60);
+        givenRedisResult(USER_KEY, true, false);
+        givenTransaction();
+        when(events.insert(any(SongPlayEvent.class))).thenReturn(1);
+        when(songs.update(isNull(), any())).thenReturn(1);
+
+        service().report(report(30, 60), USER_ID, CLIENT_IP);
+        service().report(new PlayReportDTO("event-2", SONG_ID, 30, 60), USER_ID, CLIENT_IP);
+
+        verify(values, times(2)).setIfAbsent(eq(USER_KEY), anyString(), eq(WINDOW));
+        verify(events).insert(any(SongPlayEvent.class));
+        verify(songs).update(isNull(), any());
+        verify(transactionManager).commit(transaction);
+        verify(eventPublisher).publishEvent(any(SongPlayRecorded.class));
+    }
+
+    @Test
+    void redisFailureDoesNotBypassTheRateLimit() {
+        givenSongDuration(60);
+        when(redis.opsForValue()).thenReturn(values);
+        DataAccessResourceFailureException failure = new DataAccessResourceFailureException("Redis unavailable");
+        when(values.setIfAbsent(eq(USER_KEY), anyString(), eq(WINDOW))).thenThrow(failure);
+
+        assertThatThrownBy(() -> service().report(report(30, 60), USER_ID, CLIENT_IP)).isSameAs(failure);
+
+        verifyNoInteractions(transactionManager, eventPublisher);
+        verify(events, never()).insert(any(SongPlayEvent.class));
+        verify(songs, never()).update(isNull(), any());
+    }
+
+    @Test
+    void existingEventDoesNotClaimRedisWindow() {
+        when(events.exists(any())).thenReturn(true);
+
+        service().report(report(30, 60), USER_ID, CLIENT_IP);
+
+        verifyNoInteractions(songs, redis, transactionManager, eventPublisher);
+        verify(events, never()).insert(any(SongPlayEvent.class));
+    }
+
+    @Test
+    void duplicateInsertDoesNotIncrementAndReleasesItsWindow() {
+        givenSongDuration(60);
+        givenRedisResult(USER_KEY, true);
+        givenTransaction();
+        when(events.insert(any(SongPlayEvent.class))).thenThrow(new DuplicateKeyException("event exists"));
+
+        service().report(report(30, 60), USER_ID, CLIENT_IP);
+
+        verify(songs, never()).update(isNull(), any());
+        verifyNoInteractions(eventPublisher);
+        verifyWindowRelease();
+    }
+
+    @Test
+    void countFailurePropagatesAndReleasesItsWindow() {
+        givenSongDuration(60);
+        givenRedisResult(USER_KEY, true);
+        givenTransaction();
+        when(events.insert(any(SongPlayEvent.class))).thenReturn(1);
+        DataAccessResourceFailureException failure = new DataAccessResourceFailureException("database unavailable");
+        when(songs.update(isNull(), any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> service().report(report(30, 60), USER_ID, CLIENT_IP)).isSameAs(failure);
+
+        verify(transactionManager).rollback(transaction);
+        verify(transactionManager, never()).commit(transaction);
+        verifyNoInteractions(eventPublisher);
+        verifyWindowRelease();
+    }
+
+    @Test
+    void unknownSongDoesNotReserveWindowOrWriteEvent() {
+        assertThatThrownBy(() -> service().report(report(30, 60), USER_ID, CLIENT_IP))
+                .isInstanceOf(BusinessException.class);
+
+        verify(events).exists(any());
+        verify(events, never()).insert(any(SongPlayEvent.class));
+        verifyNoInteractions(redis, transactionManager, eventPublisher);
+        verify(songs, never()).update(isNull(), any());
+    }
+
+    private void givenSongDuration(Integer duration) {
+        Song song = new Song();
+        song.setId(SONG_ID);
+        song.setDuration(duration);
+        when(songs.selectById(SONG_ID)).thenReturn(song);
+    }
+
+    private void givenRedisResult(String key, boolean first, Boolean... rest) {
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.setIfAbsent(eq(key), anyString(), eq(WINDOW))).thenReturn(first, rest);
+    }
+
+    private void givenTransaction() {
+        when(transactionManager.getTransaction(any())).thenReturn(transaction);
+    }
+
+    private void verifyWindowRelease() {
+        ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
+        verify(values).setIfAbsent(eq(USER_KEY), token.capture(), eq(WINDOW));
+        assertThat(token.getValue()).isNotBlank();
+        verify(redis).execute(org.mockito.ArgumentMatchers.<RedisScript<Long>>any(),
+                eq(List.of(USER_KEY)), eq(token.getValue()));
+        verify(redis, never()).delete(USER_KEY);
+    }
+
+    private SongPlayService service() {
+        return new SongPlayService(songs, events, redis, new TransactionTemplate(transactionManager), eventPublisher);
+    }
+
+    private static PlayReportDTO report(int played, int duration) {
+        return new PlayReportDTO(EVENT_ID, SONG_ID, played, duration);
+    }
+}

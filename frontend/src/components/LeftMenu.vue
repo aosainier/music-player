@@ -17,7 +17,7 @@
                         ><el-icon><Collection /></el-icon><span>歌单</span></el-menu-item
                     >
                     <el-menu-item index="/main/ranking"
-                        ><el-icon><Trophy /></el-icon><span>排行榜</span></el-menu-item
+                        ><el-icon><Trophy /></el-icon><span>榜单中心</span></el-menu-item
                     >
                 </el-menu-item-group>
                 <el-menu-item-group title="我的音乐">
@@ -39,6 +39,9 @@
                     <el-menu-item index="/main/recent"
                         ><el-icon><Clock /></el-icon><span>最近播放</span></el-menu-item
                     >
+                    <el-menu-item index="/main/listening-report"
+                        ><el-icon><DataAnalysis /></el-icon><span>听歌报告</span></el-menu-item
+                    >
                 </el-menu-item-group>
             </el-menu>
         </div>
@@ -54,7 +57,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { House, Headset, Collection, Trophy, Clock, Setting } from '@element-plus/icons-vue'
+import { House, Headset, Collection, Trophy, Clock, DataAnalysis, Setting } from '@element-plus/icons-vue'
 const route = useRoute()
 const activeMenu = computed(() => {
     if (route.path === '/main') return '/main/home'

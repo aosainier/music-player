@@ -128,8 +128,13 @@
             @timeupdate="updateTime"
             @loadedmetadata="loaded"
             @play="handlePlay"
+            @playing="handlePlaying"
+            @waiting="stopPlaybackReport"
+            @seeking="handleSeeking"
+            @seeked="handleSeeked"
             @pause="handlePause"
             @ended="handleEnded"
+            @error="stopPlaybackReport"
         ></audio>
     </div>
 </template>
@@ -143,8 +148,10 @@ import PlaybackIcon from './PlaybackIcon.vue'
 import { commentCounts, setCommentCount } from '../utils/commentCounts'
 import { recordRecent } from '../utils/musicLibrary'
 import { reportPlay, getCommentCount, getLikedSongs } from '../api/song'
+import { currentSession } from '../api/sessionRefresh'
 import { useSongLike } from '../composables/useSongLike'
 import { formatCount } from '../utils/format'
+import { createPlayReportTracker } from '../utils/playReport'
 import { getSongKey } from '../utils/song'
 import {
     player,
@@ -187,6 +194,10 @@ const currentSong = computed(() => player.song)
 const isPlaying = computed(() => player.isPlaying)
 const currentTime = computed(() => player.currentTime)
 const duration = computed(() => player.duration)
+const playbackSession = currentSession()
+const playbackReport = createPlayReportTracker((report) => reportPlay(report, playbackSession))
+let mediaPlaying = false
+const getReportSongId = (song = currentSong.value) => song.id ?? song.songId
 
 // 喜欢 + 评论计数（与全屏歌词页同源，爱心一处切换两处同步）
 const {
@@ -272,11 +283,13 @@ const handleProgressMouseMove = (event) => {
 
 const startScrub = (event) => {
     if (!duration.value || !progressBar.value) return
+    suspendPlaybackReport()
     isScrubbing.value = true
     hoverRatio.value = ratioFromEvent(event)
     seekToRatio(hoverRatio.value)
     window.addEventListener('mousemove', handleProgressMouseMove)
     window.addEventListener('mouseup', stopScrub)
+    window.addEventListener('blur', stopScrub)
 }
 
 const stopScrub = () => {
@@ -284,6 +297,8 @@ const stopScrub = () => {
     showProgressTime.value = false
     window.removeEventListener('mousemove', handleProgressMouseMove)
     window.removeEventListener('mouseup', stopScrub)
+    window.removeEventListener('blur', stopScrub)
+    resumePlaybackReport()
 }
 
 let playVersion = 0
@@ -294,11 +309,13 @@ const playNewSong = (event) => {
     playTrack(song)
 }
 
-const playTrack = async (song, countPlay = true) => {
+const playTrack = async (song) => {
+    stopPlaybackReport()
+    if (isScrubbing.value) stopScrub()
+    playbackReport.reset(getReportSongId(song))
     const version = ++playVersion
 
     resumeTime = 0
-    if (countPlay) reportPlay(song.id ?? song.songId)
 
     setSong({
         ...song,
@@ -348,7 +365,46 @@ const handlePlay = () => {
     notifyPlayState(true)
 }
 
+const resumePlaybackReport = () => {
+    const media = audio.value
+    if (mediaPlaying && media && !media.paused && !media.ended && !media.seeking && !isScrubbing.value) {
+        playbackReport.resume(getReportSongId(), media.currentTime)
+    }
+}
+
+const suspendPlaybackReport = () => {
+    const media = audio.value
+    if (media && !media.seeking) {
+        playbackReport.suspend(media.currentTime, media.duration)
+    } else {
+        playbackReport.suspend()
+    }
+}
+
+const stopPlaybackReport = () => {
+    mediaPlaying = false
+    suspendPlaybackReport()
+}
+
+const handlePlaying = () => {
+    mediaPlaying = true
+    resumePlaybackReport()
+}
+
+const handleSeeking = () => {
+    // 此时 currentTime 已经跳转，只丢弃旧的计时起点。
+    playbackReport.suspend()
+}
+
+const handleSeeked = () => {
+    const media = audio.value
+    if (media && !media.paused && !media.ended && media.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+        handlePlaying()
+    }
+}
+
 const handlePause = () => {
+    stopPlaybackReport()
     setPlaying(false)
     notifyPlayState(false)
 }
@@ -358,18 +414,29 @@ const togglePlay = async () => {
     if (!audio.value || !currentSong.value.url) return
 
     if (audio.value.paused) {
+        if (audio.value.ended) {
+            stopPlaybackReport()
+            playbackReport.reset(getReportSongId())
+        }
         try {
             await audio.value.play()
         } catch {}
         return
     }
 
+    stopPlaybackReport()
     audio.value.pause()
 }
 
 const updateTime = () => {
-    if (!audio.value) return
-    setCurrentTime(audio.value.currentTime)
+    const media = audio.value
+    if (!media) return
+    setCurrentTime(media.currentTime)
+    if (media.seeking) {
+        playbackReport.suspend()
+    } else if (mediaPlaying && !isScrubbing.value) {
+        playbackReport.sample(media.currentTime, media.duration)
+    }
 }
 
 const loaded = () => {
@@ -377,6 +444,7 @@ const loaded = () => {
     setDuration(audio.value.duration)
     if (resumeTime > 0 && Number.isFinite(audio.value.duration)) {
         const restored = resumeTime < audio.value.duration ? resumeTime : 0
+        suspendPlaybackReport()
         audio.value.currentTime = restored
         setCurrentTime(restored)
         resumeTime = 0
@@ -384,6 +452,8 @@ const loaded = () => {
 }
 
 const handleEnded = () => {
+    stopPlaybackReport()
+    playbackReport.reset(null)
     setPlaying(false)
     setCurrentTime(0)
     changeTrack(1, true)
@@ -395,7 +465,7 @@ async function changeTrack(direction, ended = false) {
     const version = playVersion
     const { queue, mode, song } = player
     if (ended && mode === 'repeat') {
-        await playTrack(song, false)
+        await playTrack(song)
         return
     }
     if (queue.length < 2) return
@@ -460,6 +530,7 @@ onUnmounted(() => {
     window.removeEventListener('seek-audio', handleSeekAudio)
     window.removeEventListener('mousemove', handleProgressMouseMove)
     window.removeEventListener('mouseup', stopScrub)
+    window.removeEventListener('blur', stopScrub)
 })
 
 const handleSeekAudio = (event) => {
@@ -475,7 +546,10 @@ const handleSeekAudio = (event) => {
 
     const targetTime = Math.max(0, Math.min(time, maxTime))
 
-    audio.value.currentTime = targetTime
+    if (targetTime !== audio.value.currentTime) {
+        suspendPlaybackReport()
+        audio.value.currentTime = targetTime
+    }
     if (event.detail?.play && audio.value.paused) togglePlay()
 
     // 立即同步全局状态

@@ -64,10 +64,15 @@ const routes = [
                 component: () => import('../views/PlaylistWall.vue')
             },
 
-            // 排行榜
+            // 榜单中心
             {
                 path: 'ranking',
-                component: () => import('../views/Ranking.vue')
+                component: () => import('../views/RankCenter.vue')
+            },
+
+            {
+                path: 'listening-report',
+                component: () => import('../views/ListeningReport.vue')
             },
 
             // 设置

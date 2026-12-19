@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.SongPlayEventMapper">
+    <resultMap id="historyItem" type="com.example.firstspringboot.vo.PlayHistoryItemVO">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="song_id" javaType="java.lang.Long"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="artist" javaType="java.lang.String"/>
+            <arg column="cover" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="play_duration" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="listeningTotals" type="com.example.firstspringboot.vo.ListeningReportVO$Totals">
+        <constructor>
+            <arg column="total_play_count" javaType="java.lang.Long"/>
+            <arg column="total_duration_seconds" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="topArtist" type="com.example.firstspringboot.vo.ListeningReportVO$Artist">
+        <constructor>
+            <arg column="artist" javaType="java.lang.String"/>
+            <arg column="play_count" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="topSong" type="com.example.firstspringboot.vo.ListeningReportVO$Song">
+        <constructor>
+            <idArg column="song_id" javaType="java.lang.Long"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="artist" javaType="java.lang.String"/>
+            <arg column="cover" javaType="java.lang.String"/>
+            <arg column="play_count" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="userPlayCounts">
+        SELECT song_id, COUNT(*) AS play_count
+        FROM song_play_event
+        WHERE user_id = #{userId}
+        GROUP BY song_id
+    </sql>
+
+    <select id="countHistory" resultType="long">
+        SELECT
+        <choose>
+            <when test="deduplicate">COUNT(DISTINCT song_id)</when>
+            <otherwise>COUNT(*)</otherwise>
+        </choose>
+        FROM song_play_event
+        WHERE user_id = #{userId}
+    </select>
+
+    <select id="selectHistory" resultMap="historyItem">
+        SELECT history.id, history.song_id, s.name, s.artist, s.cover, history.created_at, history.play_duration
+        FROM (
+            <choose>
+                <when test="deduplicate">
+                    SELECT id, song_id, created_at, play_duration
+                    FROM (
+                        SELECT id, song_id, created_at, play_duration,
+                               ROW_NUMBER() OVER (PARTITION BY song_id ORDER BY created_at DESC, id DESC) AS play_rank
+                        FROM song_play_event
+                        WHERE user_id = #{userId}
+                    ) AS ranked
+                    WHERE play_rank = 1
+                </when>
+                <otherwise>
+                    SELECT id, song_id, created_at, play_duration
+                    FROM song_play_event
+                    WHERE user_id = #{userId}
+                </otherwise>
+            </choose>
+            ORDER BY created_at DESC, id DESC
+            LIMIT #{limit} OFFSET #{offset}
+        ) AS history
+        LEFT JOIN song s ON s.id = history.song_id
+        ORDER BY history.created_at DESC, history.id DESC
+    </select>
+
+    <select id="selectListeningTotals" resultMap="listeningTotals">
+        SELECT COUNT(*) AS total_play_count, COALESCE(SUM(play_duration), 0) AS total_duration_seconds
+        FROM song_play_event
+        WHERE user_id = #{userId}
+    </select>
+
+    <select id="selectTopArtists" resultMap="topArtist">
+        SELECT normalized.artist, SUM(normalized.play_count) AS play_count
+        FROM (
+            SELECT REGEXP_REPLACE(s.artist, '^[[:space:]]+|[[:space:]]+$', '') AS artist, plays.play_count
+            FROM (<include refid="userPlayCounts"/>) AS plays
+            JOIN song s ON s.id = plays.song_id
+        ) AS normalized
+        WHERE normalized.artist != '' AND normalized.artist != '未知歌手'
+        GROUP BY normalized.artist
+        ORDER BY play_count DESC, normalized.artist ASC
+        LIMIT 5
+    </select>
+
+    <select id="selectTopSongs" resultMap="topSong">
+        SELECT plays.song_id, s.name, s.artist, s.cover, plays.play_count
+        FROM (
+            <include refid="userPlayCounts"/>
+            ORDER BY play_count DESC, song_id ASC
+            LIMIT 5
+        ) AS plays
+        LEFT JOIN song s ON s.id = plays.song_id
+        ORDER BY plays.play_count DESC, plays.song_id ASC
+    </select>
+</mapper>

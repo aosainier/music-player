@@ -44,9 +44,9 @@ public class SongController {
         return Result.success(songService.detail(id));
     }
 
+    /** 兼容只上报播放开始的旧客户端。有效播放统一由 PlayController 接收。 */
     @PostMapping("/{id}/play")
-    public Result<?> play(@PathVariable("id") Long id) {
-        songService.reportPlay(id);
+    public Result<Void> legacyPlay(@PathVariable("id") Long id) {
         return Result.success();
     }
 

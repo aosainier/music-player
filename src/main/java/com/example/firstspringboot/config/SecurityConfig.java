@@ -43,6 +43,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
 
                         .requestMatchers(HttpMethod.POST, "/songs/*/lyric/refresh").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/play/report").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/rank/list").permitAll()
 
                         .requestMatchers(
                                 "/user/login",

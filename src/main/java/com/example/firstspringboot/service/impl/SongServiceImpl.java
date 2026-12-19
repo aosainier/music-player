@@ -31,7 +31,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 歌曲业务：查询、播放统计、喜欢与封面提取（歌词见 LyricController / LyricService）
+ * 歌曲业务：查询、排行榜、喜欢与封面提取（歌词见 LyricController / LyricService）
  */
 @Service
 public class SongServiceImpl implements SongService {
@@ -79,17 +79,6 @@ public class SongServiceImpl implements SongService {
             throw new BusinessException("歌曲不存在");
         }
         return SongVO.from(song);
-    }
-
-    /** 播放上报：原子自增，排行榜数据源 */
-    @Override
-    public void reportPlay(Long id) {
-        if (songMapper.selectById(id) == null) {
-            throw new BusinessException("歌曲不存在");
-        }
-        songMapper.update(null, new LambdaUpdateWrapper<Song>()
-                .eq(Song::getId, id)
-                .setSql("play_count = play_count + 1"));
     }
 
     /** 播放次数排行榜前 20（playCount 倒序，并列按 id 倒序稳定） */

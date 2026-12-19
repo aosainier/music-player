@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.SongPlayDailyStatsMapper">
+    <resultMap id="rankPlayCount" type="com.example.firstspringboot.mapper.RankPlayCount">
+        <constructor>
+            <idArg column="song_id" javaType="java.lang.Long"/>
+            <arg column="play_count" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="summarize">
+        INSERT INTO song_play_daily_stats (stat_date, song_id, play_count)
+        SELECT totals.stat_date, totals.song_id, totals.play_count
+        FROM (
+            SELECT DATE(created_at) AS stat_date, song_id, COUNT(*) AS play_count
+            FROM song_play_event
+            WHERE created_at &gt;= #{start} AND created_at &lt; #{end}
+            GROUP BY DATE(created_at), song_id
+        ) AS totals
+        ON DUPLICATE KEY UPDATE play_count = totals.play_count
+    </insert>
+
+    <select id="sumPeriod" resultMap="rankPlayCount">
+        SELECT song_id, SUM(play_count) AS play_count
+        FROM song_play_daily_stats
+        WHERE stat_date &gt;= #{start} AND stat_date &lt; #{end}
+        GROUP BY song_id
+        HAVING SUM(play_count) &gt; 0
+    </select>
+</mapper>

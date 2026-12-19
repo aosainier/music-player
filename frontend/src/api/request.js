@@ -24,9 +24,10 @@ function isAuthApi(url = '') {
 
 // 只有公共读取可降级为匿名请求。
 function isPublicRead(config) {
+    const path = (config.url || '').split('?')[0]
     return (
         (config.method || 'get').toLowerCase() === 'get' &&
-        /^\/(songs|playlists|captcha)(?:\/|\?|$)/.test(config.url || '')
+        (path === '/rank/list' || /^\/(songs|playlists|captcha)(?:\/|$)/.test(path))
     )
 }
 

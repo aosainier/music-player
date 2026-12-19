@@ -1,5 +1,6 @@
 import request from './request'
 import { unwrapResponse } from './response'
+import { currentSession, sameAuthContext } from './sessionRefresh'
 
 /** cover 为空时指向后端封面接口（自动提取 mp3 内嵌图，提取失败 404 由 <img @error> 兜底默认图） */
 const withCover = (s) => (s ? { ...s, cover: s.cover || `/api/songs/${s.id}/cover` } : s)
@@ -15,14 +16,25 @@ export function getSongById(id) {
 }
 
 /** 播放上报（fire-and-forget，失败不打扰用户） */
-export function reportPlay(id) {
-    if (!id) return
-    request.post(`/songs/${id}/play`).catch(() => {})
+export function reportPlay(report, expectedSession = currentSession()) {
+    if (!sameAuthContext(expectedSession, currentSession())) return
+    request
+        .post('/play/report', report, {
+            _authSession: expectedSession,
+            _anonymous: expectedSession === null
+        })
+        .catch(() => {})
 }
 
 /** 播放次数排行榜前 20 */
 export function getRanking() {
     return request.get('/songs/ranking').then((res) => (unwrapResponse(res) ?? []).map(withCover))
+}
+
+export function getRankList(type, { limit = 20, signal } = {}) {
+    return request
+        .get('/rank/list', { params: { type, limit }, signal })
+        .then((res) => (unwrapResponse(res) ?? []).map(withCover))
 }
 
 /** 歌曲喜欢状态与总数（未登录 liked 恒为 false） */

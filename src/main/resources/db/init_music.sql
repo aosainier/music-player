@@ -1,6 +1,6 @@
 -- =====================================================================
 -- music 库全量初始化脚本（全新建库用：新机器/部署）
--- 对已建好的库重跑无害：建表全部跳过，测试数据"不存在才插入"
+-- 对已有库可重跑：已存在的表跳过建表，按需补建播放日期索引，测试数据仅在缺失时插入
 -- =====================================================================
 
 -- 1. 建库（不存在才建，不删库）
@@ -133,6 +133,48 @@ CREATE TABLE IF NOT EXISTS song_like (
     PRIMARY KEY (song_id, user_id),
     KEY idx_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='歌曲喜欢';
+
+CREATE TABLE IF NOT EXISTS song_play_event (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    event_id VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '播放事件幂等标识',
+    user_id BIGINT DEFAULT NULL COMMENT '用户ID，游客可为空',
+    device_id VARCHAR(64) DEFAULT NULL COMMENT '设备标识',
+    song_id BIGINT NOT NULL COMMENT '歌曲ID',
+    play_duration INT NOT NULL COMMENT '有效播放时长（秒）',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_song_play_event_event_id (event_id),
+    KEY idx_song_play_event_user_created (user_id, created_at),
+    KEY idx_song_play_event_song_created (song_id, created_at),
+    KEY idx_song_play_event_created_song (created_at, song_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='有效播放事件明细';
+
+CREATE TABLE IF NOT EXISTS song_play_daily_stats (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    stat_date DATE NOT NULL COMMENT '统计日期',
+    song_id BIGINT NOT NULL COMMENT '歌曲ID',
+    play_count INT NOT NULL DEFAULT 0 COMMENT '有效播放次数',
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_song_play_daily_stats_date_song (stat_date, song_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='歌曲每日有效播放汇总';
+
+-- 兼容已有播放事件表。CREATE TABLE IF NOT EXISTS 不会补齐索引。
+SET @song_play_event_index_sql = IF(
+    EXISTS (
+        SELECT 1
+        FROM information_schema.statistics
+        WHERE table_schema = DATABASE()
+          AND table_name = 'song_play_event'
+          AND index_name = 'idx_song_play_event_created_song'
+    ),
+    'DO 0',
+    'ALTER TABLE song_play_event ADD INDEX idx_song_play_event_created_song (created_at, song_id)'
+);
+
+PREPARE song_play_event_index_stmt FROM @song_play_event_index_sql;
+EXECUTE song_play_event_index_stmt;
+DEALLOCATE PREPARE song_play_event_index_stmt;
 
 -- 7/8. 测试歌曲 + 自创测试歌词（不存在才插入，绝不动现有歌曲；
 --      不内置任何账号，演示账号请通过注册接口创建）
