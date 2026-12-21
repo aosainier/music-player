@@ -1,10 +1,16 @@
 package com.example.firstspringboot.config;
 
+import com.example.firstspringboot.common.Result;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -12,7 +18,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Resource
@@ -27,8 +37,9 @@ public class SecurityConfig {
     }
 
     @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http
+            HttpSecurity http, ObjectMapper objectMapper
     ) throws Exception {
 
         http
@@ -40,11 +51,24 @@ public class SecurityConfig {
                         )
                 )
 
+                .exceptionHandling(errors -> errors
+                        .accessDeniedHandler((request, response, exception) -> writeForbidden(response, objectMapper))
+                        .authenticationEntryPoint((request, response, exception) -> writeForbidden(response, objectMapper))
+                )
+
                 .authorizeHttpRequests(auth -> auth
 
                         .requestMatchers(HttpMethod.POST, "/songs/*/lyric/refresh").authenticated()
                         .requestMatchers(HttpMethod.POST, "/play/report").permitAll()
                         .requestMatchers(HttpMethod.GET, "/rank/list").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/creator/apply").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/creator/apply/status").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/report").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/file/upload").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/file/presign-audio").hasAnyRole("CREATOR", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/file/verify-audio").hasAnyRole("CREATOR", "ADMIN")
+                        .requestMatchers("/creator/**").hasAnyRole("CREATOR", "ADMIN")
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
 
                         .requestMatchers(
                                 "/user/login",
@@ -68,5 +92,12 @@ public class SecurityConfig {
                 );
 
         return http.build();
+    }
+
+    private void writeForbidden(HttpServletResponse response, ObjectMapper objectMapper) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        objectMapper.writeValue(response.getOutputStream(), Result.forbidden());
     }
 }

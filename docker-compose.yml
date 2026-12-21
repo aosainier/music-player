@@ -1,0 +1,24 @@
+services:
+  minio:
+    # minio/minio 已从 Docker Hub 公共仓库移除，默认改用兼容镜像 pgsty/minio:latest（可通过 MINIO_IMAGE 覆盖）
+    image: ${MINIO_IMAGE:-pgsty/minio:latest}
+    container_name: music-player-minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin123}
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  minio_data:

@@ -63,7 +63,6 @@ import { requestPlaySong } from '../utils/player'
 import { ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { VideoPlay } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
 import { searchSongs } from '../api/song'
 import { formatDuration } from '../utils/format'
 import { handleCoverError } from '../utils/cover'
@@ -99,8 +98,7 @@ const openSong = (id) => {
 
 /** 通知 PlayerBar 播放歌曲 */
 const playSong = (song) => {
-    if (!requestPlaySong(song, songs.value)) return
-    ElMessage.success(`正在播放：${song.name}`)
+    requestPlaySong(song, songs.value)
 }
 
 const goBack = () => {

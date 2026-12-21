@@ -27,6 +27,11 @@ public class LyricVO {
      */
     private Double lyricOffset;
 
+    /**
+     * {@code ready} 表示已有可展示的 LRC。{@code pending} 和 {@code running} 分别表示
+     * 排队和处理中，前端可继续轮询。{@code review} 表示待人工审核，{@code failed}
+     * 表示任务失败，{@code unavailable} 表示暂无歌词或可报告的任务状态。
+     */
     private String status = "unavailable";
 
     public LyricVO(Long songId, String lrc, Double lyricOffset) {

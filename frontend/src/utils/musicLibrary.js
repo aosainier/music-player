@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { isTemporaryOrMinioUrl } from './playbackUrlManager'
 
 // 第一版本地保存，按登录账号隔离；不代表服务端同步收藏。
 export const libraryVersion = ref(0)
@@ -32,13 +33,14 @@ export function songIdentity(song) {
     return String(song?.id ?? song?.url ?? '')
 }
 function snapshot(song) {
+    const rawUrl = typeof song.url === 'string' ? song.url : ''
     return {
-        id: song.id,
+        id: song.id ?? song.songId ?? null,
         name: song.name,
         artist: song.artist,
         album: song.album,
         cover: song.cover,
-        url: song.url,
+        url: rawUrl && !isTemporaryOrMinioUrl(rawUrl) ? rawUrl : '',
         duration: song.duration
     }
 }
@@ -57,7 +59,7 @@ export function toggleFavorite(song) {
     )
 }
 export function recordRecent(song) {
-    if (!song?.url) return
+    if (!song || (song.id == null && song.songId == null && !song.url)) return
     const songs = librarySongs('recent').filter((item) => songIdentity(item) !== songIdentity(song))
     write('recent', [{ ...snapshot(song), playedAt: Date.now() }, ...songs].slice(0, 100))
 }

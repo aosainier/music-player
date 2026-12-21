@@ -19,7 +19,14 @@ import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.CaptchaService;
 import com.example.firstspringboot.service.UserService;
+import com.example.firstspringboot.enums.FileUploadStatus;
+import com.example.firstspringboot.enums.ImageCategory;
 import com.example.firstspringboot.service.AuthSessionService;
+import com.example.firstspringboot.service.FileUploadRecordService;
+import com.example.firstspringboot.service.StorageService;
+import com.example.firstspringboot.vo.FileUploadVO;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.example.firstspringboot.vo.LoginVO;
 import com.example.firstspringboot.vo.RefreshTokenVO;
 import com.example.firstspringboot.vo.UserInfoVO;
@@ -63,6 +70,12 @@ public class UserServiceImpl implements UserService {
     private UserMapper userMapper;
     @Resource
     private AvatarStorage avatarStorage;
+
+    @Autowired(required = false)
+    private ObjectProvider<StorageService> storageServiceProvider;
+
+    @Autowired(required = false)
+    private ObjectProvider<FileUploadRecordService> fileUploadRecordServiceProvider;
     @Resource
     private CaptchaService captchaService;
     @Resource
@@ -230,9 +243,28 @@ public class UserServiceImpl implements UserService {
             throw new IllegalArgumentException("图片不能超过5MB");
         }
 
+        User user = getCurrentUser();
+        StorageService storageService = storageServiceProvider == null ? null : storageServiceProvider.getIfAvailable();
+        if (storageService != null) {
+            FileUploadVO uploaded = storageService.uploadImage(file, ImageCategory.AVATAR);
+            int updated = userMapper.update(null, new LambdaUpdateWrapper<User>()
+                    .eq(User::getId, user.getId())
+                    .set(User::getAvatar, uploaded.url()));
+            if (updated == 0) {
+                throw new BusinessException("用户不存在");
+            }
+            FileUploadRecordService recordService = fileUploadRecordServiceProvider == null
+                    ? null : fileUploadRecordServiceProvider.getIfAvailable();
+            if (recordService != null) {
+                recordService.recordImageUpload(
+                        user.getId(), ImageCategory.AVATAR, uploaded, FileUploadStatus.BOUND, user.getId());
+            }
+            return uploaded.url();
+        }
+
         synchronized (avatarStorage) {
             try {
-                return avatarStorage.save(getCurrentUser(), file);
+                return avatarStorage.save(user, file);
             } catch (IOException e) {
                 throw new IllegalStateException("头像上传失败", e);
             }

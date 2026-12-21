@@ -3,6 +3,9 @@ package com.example.firstspringboot.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.example.firstspringboot.enums.SongAuditStatus;
+import com.example.firstspringboot.enums.SongModerationStatus;
+import com.example.firstspringboot.enums.SongPublishStatus;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -36,6 +39,11 @@ public class Song {
     private String album;
 
     /**
+     * 曲风
+     */
+    private String genre;
+
+    /**
      * 封面地址
      */
     private String cover;
@@ -59,6 +67,23 @@ public class Song {
      * 喜欢次数，冗余自 song_like
      */
     private Long likeCount;
+
+    /** 历史曲库允许没有创作者归属。 */
+    private Long creatorId;
+
+    private SongAuditStatus auditStatus;
+
+    private SongPublishStatus publishStatus;
+
+    private SongModerationStatus moderationStatus = SongModerationStatus.NORMAL;
+
+    private String auditRemark;
+
+    private String banReason;
+
+    private LocalDateTime bannedAt;
+
+    private Long bannedBy;
 
     /**
      * 创建时间

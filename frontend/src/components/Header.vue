@@ -144,7 +144,7 @@ onMounted(() => {
     loadUserInfo()
 })
 
-// 返回首页时重新获取用户信息
+// 仅在路由进入 /main 时重新加载资料。实际首页路径是重定向目标 /main/home。
 watch(
     () => route.path,
     (newPath, oldPath) => {

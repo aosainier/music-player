@@ -14,6 +14,17 @@
 
 反向代理部署时，在 Web 容器中配置可信代理和客户端地址转发。游客播放上报按后端解析到的客户端 IP 防刷。如果后端只看到代理的 IP，该代理后的游客会共用同一首歌的五分钟冷却窗口。
 
+## Windows 本机 Nginx
+
+构建 `frontend/dist/`，在 `8080` 启动 Spring Boot，再从仓库根目录运行以下 PowerShell 命令。将路径换成自己的 Nginx 解压位置。若 `nginx.exe` 已加入 PATH，可以省略 `-NginxExe`。
+
+```powershell
+$nginx = 'nginx.exe'
+.\tools\nginx-local.ps1 -NginxExe $nginx
+```
+
+打开 [本机页面](http://127.0.0.1:8081/) 和 [歌曲 API](http://127.0.0.1:8081/api/songs)。脚本使用 [项目配置](../tools/nginx-local.conf)，将运行配置、日志和 PID 存在 `target/nginx/`。用同一命令加 `-Action test` 检查配置，加 `-Action stop` 停止项目实例。修改配置后先停止，再重新启动。
+
 ## 运行数据
 
 启用自动歌词时，安装 [Python 依赖](development.md#启用-python-歌词任务)，并提供可写的临时目录及模型缓存。FastAPI 调试入口接受服务器文件路径，只绑定本机调试地址。

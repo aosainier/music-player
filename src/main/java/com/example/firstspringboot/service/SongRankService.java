@@ -1,6 +1,7 @@
 package com.example.firstspringboot.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.firstspringboot.common.SongVisibility;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.vo.SongRankVO;
@@ -38,6 +39,7 @@ public class SongRankService {
     private static final DateTimeFormatter MONTH_FORMAT = DateTimeFormatter.ofPattern("uuuuMM", Locale.ROOT);
     private static final RedisScript<Long> INCREMENT_RANKS = RedisScript.of("""
             local ttl = {1209600, 5184000, 15552000}
+            local updated_at = redis.call('TIME')[1]
             for index, key in ipairs(KEYS) do
                 if index > 1 and redis.call('EXISTS', key) == 0 then
                     redis.call('DEL', key .. ':restored')
@@ -45,6 +47,7 @@ public class SongRankService {
                 redis.call('ZINCRBY', key, 1, ARGV[1])
                 redis.call('EXPIRE', key, ttl[index])
             end
+            redis.call('SET', KEYS[1] .. ':updated-at', updated_at, 'EX', ttl[1])
             return 1
             """, Long.class);
 
@@ -101,6 +104,7 @@ public class SongRankService {
         }
 
         Map<Long, Song> songs = songMapper.selectByIds(scores.keySet()).stream()
+                .filter(SongVisibility::isPubliclyVisible)
                 .collect(Collectors.toMap(Song::getId, Function.identity()));
         return scores.entrySet().stream()
                 .filter(rank -> songs.containsKey(rank.getKey()))
@@ -109,9 +113,12 @@ public class SongRankService {
     }
 
     private List<SongRankVO> newSongs(String dayKey, int limit) {
-        // 与 create_time 的数据库默认值使用相同的时区。
-        List<Song> songs = songMapper.selectList(new LambdaQueryWrapper<Song>()
-                .apply("create_time BETWEEN DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) AND CURRENT_TIMESTAMP"));
+        // 与 create_time 的数据库默认值使用相同的时区，并共用公开可见性规则过滤下架/封禁歌曲。
+        List<Song> songs = songMapper.selectList(SongVisibility.applyPublicFilter(new LambdaQueryWrapper<Song>())
+                .apply("create_time BETWEEN DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) AND CURRENT_TIMESTAMP"))
+                .stream()
+                .filter(SongVisibility::isPubliclyVisible)
+                .toList();
         if (songs.isEmpty()) {
             return List.of();
         }

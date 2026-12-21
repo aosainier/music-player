@@ -1,8 +1,10 @@
 /**
- * 生成歌曲唯一标识
- * 不同列表（热门歌曲 / 新歌推荐）可能出现相同 id，需用完整字段区分
+ * 生成歌曲唯一标识。
+ * 有歌曲 ID 时统一按 ID 标识，避免临时签名 URL 与 minio:// 地址不一致导致状态不同步。
  */
 export const getSongKey = (song) => {
     if (!song) return ''
-    return `${song.id || ''}_${song.name || ''}_${song.artist || ''}_${song.url || ''}`
+    const id = song.id ?? song.songId
+    if (id != null && id !== '') return String(id)
+    return `${song.name || ''}_${song.artist || ''}_${song.url || ''}`
 }

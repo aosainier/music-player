@@ -2,7 +2,9 @@ package com.example.firstspringboot.controller;
 
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.dto.PlayReportDTO;
+import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.SongPlayService;
 import com.example.firstspringboot.service.SongService;
@@ -42,6 +44,8 @@ class PlayControllerTest {
     private SongService songService;
     @MockitoBean
     private AuthSessionService authSessionService;
+    @MockitoBean
+    private UserMapper users;
 
     @Test
     void guestsCanReportAndUseTheRequestAddress() throws Exception {
@@ -62,6 +66,7 @@ class PlayControllerTest {
     @Test
     void authenticatedReportsUseTheAccountFromTheAccessToken() throws Exception {
         when(authSessionService.authenticate("access-token")).thenReturn(42L);
+        when(users.selectActiveRole(42L)).thenReturn(UserRole.USER);
 
         mvc.perform(post(REPORT_PATH)
                         .contentType(MediaType.APPLICATION_JSON)

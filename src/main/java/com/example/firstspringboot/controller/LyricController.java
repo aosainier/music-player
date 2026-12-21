@@ -1,6 +1,8 @@
 package com.example.firstspringboot.controller;
 
 import com.example.firstspringboot.common.Result;
+import com.example.firstspringboot.common.SongVisibility;
+import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.service.LyricService;
 import com.example.firstspringboot.vo.LyricVO;
 import jakarta.annotation.Resource;
@@ -21,9 +23,12 @@ public class LyricController {
     @Resource
     private LyricService lyricService;
 
+    @Resource
+    private SongMapper songMapper;
+
     @GetMapping("/{id}/lyric")
     public Result<LyricVO> getLyric(@PathVariable("id") Long id) {
-        return Result.success(lyricService.getLyricBySongId(id));
+        return Result.success(publicLyric(id));
     }
 
     /** 按歌名/歌手兜底查询歌词（契约见 LyricService#getLyricByName） */
@@ -37,18 +42,26 @@ public class LyricController {
     @PostMapping("/{id}/lyric/refresh")
     public Result<LyricVO> refreshLyric(@PathVariable("id") Long id,
                                         @RequestParam(value = "force", required = false, defaultValue = "false") boolean force) {
-        return Result.success(lyricService.refreshLyric(id, force));
+        return Result.success(isPublic(id) ? lyricService.refreshLyric(id, force) : new LyricVO(id, ""));
     }
 
     /** 旧客户端兼容别名：行为等同 GET /{id}/lyric（查询，缺失时入队后台任务）。 */
     @PostMapping("/{id}/lyric/align")
     public Result<LyricVO> alignLyric(@PathVariable("id") Long id) {
-        return Result.success(lyricService.getLyricBySongId(id));
+        return Result.success(publicLyric(id));
     }
 
     /** 旧客户端兼容别名：返回 GET /{id}/lyric 结果中的 status 字段（任务状态）。 */
     @GetMapping("/{id}/lyric/align-status")
     public Result<String> alignStatus(@PathVariable("id") Long id) {
-        return Result.success(lyricService.getLyricBySongId(id).getStatus());
+        return Result.success(publicLyric(id).getStatus());
+    }
+
+    private LyricVO publicLyric(Long songId) {
+        return isPublic(songId) ? lyricService.getLyricBySongId(songId) : new LyricVO(songId, "");
+    }
+
+    private boolean isPublic(Long songId) {
+        return SongVisibility.isPubliclyVisible(songMapper.selectById(songId));
     }
 }

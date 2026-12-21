@@ -117,7 +117,6 @@ import { requestPlaySong } from '../utils/player'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { VideoPlay, Headset, Star, Download, MoreFilled } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { getSongKey } from '../utils/song'
 import { handleCoverError } from '../utils/cover'
 import { getSongs, getRanking } from '../api/song'
@@ -161,11 +160,9 @@ const toggleSong = (song) => {
     playSong(song)
 }
 
-// 播放歌曲（由 PlayerBar 确认后再更新状态）
+// 播放歌曲（由 PlayerBar 确认后再提示）
 const playSong = (song) => {
-    if (!requestPlaySong(song, newSongs.value.includes(song) ? newSongs.value : hotSongs.value))
-        return
-    ElMessage.success(`正在播放：${song.name}`)
+    requestPlaySong(song, newSongs.value.includes(song) ? newSongs.value : hotSongs.value)
 }
 
 // 同步 PlayerBar 播放状态

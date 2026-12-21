@@ -48,3 +48,7 @@ export function cacheUserProfile(profile) {
 export function restoreUserProfile() {
     currentProfile.value = read()
 }
+
+export function clearUserProfile() {
+    currentProfile.value = null
+}

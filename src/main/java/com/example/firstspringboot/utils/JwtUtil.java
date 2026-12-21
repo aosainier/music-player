@@ -18,9 +18,9 @@ public class JwtUtil {
     private JwtProperties props;
 
     /**
-     * 从持久化会话重建相同令牌，使上一代令牌的并发重试取得相同结果。
-     * jti/iat/exp 均由会话服务传入（同一会话轮换出的所有令牌同 family，
-     * 任一旧 token 被重放即可定位并撤销整个会话）。
+     * 根据会话服务传入的 jti、iat 和 exp 签发或重建令牌。同一会话轮换时沿用 family。
+     * 上代刷新令牌在宽限期内可取得当前令牌对。同一会话中尚未过期的旧刷新令牌若不在宽限范围内，
+     * 会在刷新流程中触发会话撤销。
      */
     public String createSessionToken(Long userId, String type, String family, String jti,
                                      long issuedAt, long expiresAt) {

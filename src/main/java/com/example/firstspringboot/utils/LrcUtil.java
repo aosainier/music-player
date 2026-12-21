@@ -16,14 +16,14 @@ public final class LrcUtil {
     private static final Pattern METADATA_TAG =
             Pattern.compile("\\[[a-zA-Z][a-zA-Z0-9]*:[^\\]]*]");
 
-    /** 发布前检查用：行首带播放器可读时间戳的完整行（分钟最多三位，兼容超长音频） */
+    /** 发布时间戳允许分钟为一到三位。 */
     private static final Pattern PUBLISHED_LINE =
             Pattern.compile("\\[\\d{1,3}:[0-5]\\d(?:[.:]\\d{1,3})?]\\s*\\S.*");
 
     private LrcUtil() {
     }
 
-    /** 发布前检查每个非空文本行都有播放器能读取的时间戳；纯元数据标签行（[ti:] 等）不计入。 */
+    /** 检查每个歌词正文行是否符合后端的发布时间戳格式，纯元数据行（如 [ti:]）会被跳过。 */
     public static boolean hasTimingsForAllLines(String text) {
         if (text == null || text.isBlank()) {
             return false;

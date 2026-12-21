@@ -1,6 +1,7 @@
 package com.example.firstspringboot.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.firstspringboot.common.SongVisibility;
 import com.example.firstspringboot.common.LyricSourceRank;
 import com.example.firstspringboot.common.RedisKeyConstants;
 import com.example.firstspringboot.config.LyricProperties;
@@ -51,6 +52,14 @@ public class LyricServiceImpl implements LyricService {
     }
 
     private LyricVO readLyric(Long songId, boolean refreshCache, boolean retryFailed) {
+        SongLyric stored = songLyricMapper.selectById(songId);
+        String reference = generationService.trustedReference(stored);
+        Double offset = stored == null ? null : stored.getLyricOffset();
+        if (isPublishedManual(stored, reference)) {
+            // 手工版本优先于按音源版本缓存的 AI 歌词。
+            return publish(null, songId, stored.getLrcContent(), offset);
+        }
+
         AudioVersion audio = lyricAudioService.resolve(songId);
         String key = audio == null ? null : RedisKeyConstants.PUBLISHED_LYRIC + songId + ":" + audio.version();
         if (key != null) {
@@ -64,12 +73,6 @@ public class LyricServiceImpl implements LyricService {
             }
         }
 
-        SongLyric stored = songLyricMapper.selectById(songId);
-        String reference = generationService.trustedReference(stored);
-        Double offset = stored == null ? null : stored.getLyricOffset();
-        if (isPublishedManual(stored, reference)) {
-            return publish(key, songId, stored.getLrcContent(), offset);
-        }
         if (audio != null) {
             var sidecarLrc = lyricAudioService.readSidecarLrc(audio);
             if (sidecarLrc.isPresent()) {
@@ -137,7 +140,8 @@ public class LyricServiceImpl implements LyricService {
         if (name == null || name.isBlank()) {
             return new LyricVO(null, "");
         }
-        LambdaQueryWrapper<Song> query = new LambdaQueryWrapper<Song>().eq(Song::getName, name.trim());
+        LambdaQueryWrapper<Song> query = SongVisibility.applyPublicFilter(new LambdaQueryWrapper<Song>())
+                .eq(Song::getName, name.trim());
         if (artist != null && !artist.isBlank()) {
             query.eq(Song::getArtist, artist.trim());
         }

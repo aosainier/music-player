@@ -12,6 +12,13 @@ spring:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
       password: ${SPRING_DATA_REDIS_PASSWORD:}
+      connect-timeout: ${SPRING_DATA_REDIS_CONNECT_TIMEOUT:1s}
+      timeout: ${SPRING_DATA_REDIS_TIMEOUT:2s}
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
 
 # JWT signing key is supplied by the environment or the ignored local .env file.
 jwt:
@@ -19,15 +26,35 @@ jwt:
   access-minutes: 30
   refresh-days: 7
 
+auth:
+  role-cache:
+    enabled: ${AUTH_ROLE_CACHE_ENABLED:false}
+    ttl-seconds: ${AUTH_ROLE_CACHE_TTL_SECONDS:30}
+
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
   configuration:
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
 
 # 歌词子系统配置
 lyric:
-  # 后端本地音乐目录（相对项目根目录），歌曲 url 里的文件名会在此目录下查找
+  # 本地音乐目录。相对路径以 JVM 启动时的工作目录为基准，按歌曲 URL 中的文件名查找音频。
   music-dir: uploads/music
   generation:
     # HuggingFace 模型缓存目录（复用已下载的 whisper 模型，避免任务内现场下载）
     hf-hub-cache: target/lyric-real-run/model-cache
+
+# MinIO 对象存储配置（设置 MINIO_ENABLED=false 可回退至本地磁盘兼容模式）
+minio:
+  enabled: ${MINIO_ENABLED:true}
+  fail-fast: ${MINIO_FAIL_FAST:false}
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  public-endpoint: ${MINIO_PUBLIC_ENDPOINT:}
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin123}
+  presign-expire-seconds: ${MINIO_PRESIGN_EXPIRE_SECONDS:600}
+  play-url-expire-seconds: ${MINIO_PLAY_URL_EXPIRE_SECONDS:900}
+  buckets:
+    audio: ${MINIO_BUCKET_AUDIO:music-audio}
+    cover: ${MINIO_BUCKET_COVER:music-cover}
+    avatar: ${MINIO_BUCKET_AVATAR:music-avatar}

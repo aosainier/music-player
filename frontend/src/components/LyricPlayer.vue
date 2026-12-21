@@ -89,7 +89,11 @@
                                 <div class="record" :class="{ playing: isPlaying }">
                                     <div class="record-lines"></div>
                                     <div class="record-cover">
-                                        <img :src="currentSong.cover" :alt="currentSong.name" />
+                                        <img
+                                            :src="currentSong.cover"
+                                            :alt="currentSong.name"
+                                            @error="handleCoverError"
+                                        />
                                     </div>
                                 </div>
                             </div>
@@ -101,6 +105,23 @@
                                 <div class="tab active">歌词</div>
                                 <div class="tab">百科</div>
                                 <div class="tab">相似推荐</div>
+                            </div>
+
+                            <div v-if="audioError" class="audio-error-banner" role="alert">
+                                {{ audioError }}
+                            </div>
+
+                            <div v-if="currentSong.id" class="lyric-tools">
+                                <button type="button" @click="reportDialog?.open('SONG', currentSong.id)">
+                                    举报歌曲
+                                </button>
+                                <button
+                                    v-if="lyrics.length"
+                                    type="button"
+                                    @click="reportDialog?.open('LYRIC', currentSong.id)"
+                                >
+                                    举报歌词
+                                </button>
                             </div>
 
                             <div
@@ -116,22 +137,37 @@
                                     class="lyric-line"
                                     :class="{
                                         active: index === activeLyric,
-                                        browsing: index === browsedLyric
+                                        browsing: index === browsedLyric,
+                                        clickable: Number.isFinite(line.start)
                                     }"
+                                    @mouseenter="hoveredLyric = index"
+                                    @mouseleave="hoveredLyric === index && (hoveredLyric = -1)"
+                                    @click="Number.isFinite(line.start) && jumpToLyric(line.start + lyricOffset)"
                                 >
                                     <span>{{ line.text }}</span>
                                     <button
-                                        v-if="index === browsedLyric && Number.isFinite(line.start)"
+                                        v-if="
+                                            (index === browsedLyric || index === hoveredLyric) &&
+                                            Number.isFinite(line.start)
+                                        "
                                         class="lyric-time"
                                         type="button"
                                         :aria-label="
                                             '跳转到 ' +
                                             formatTime(Math.max(0, line.start + lyricOffset))
                                         "
-                                        @click="jumpToLyric(line.start + lyricOffset)"
+                                        @click.stop="jumpToLyric(line.start + lyricOffset)"
                                     >
                                         <span aria-hidden="true">▶</span>
                                         {{ formatTime(Math.max(0, line.start + lyricOffset)) }}
+                                    </button>
+                                    <button
+                                        v-if="currentSong.id && (index === activeLyric || index === hoveredLyric || index === browsedLyric)"
+                                        class="lyric-correction"
+                                        type="button"
+                                        @click.stop="correctionDialog?.open(currentSong.id, line)"
+                                    >
+                                        纠错
                                     </button>
                                 </div>
 
@@ -174,7 +210,11 @@
 
                 <div class="bottom-content">
                     <div class="bottom-song">
-                        <img :src="currentSong.cover" :alt="currentSong.name" />
+                        <img
+                            :src="currentSong.cover"
+                            :alt="currentSong.name"
+                            @error="handleCoverError"
+                        />
                         <div>
                             <div class="bottom-song-name">
                                 {{ currentSong.name || '未知歌曲' }}
@@ -252,6 +292,9 @@
                     </div>
 
                     <div class="bottom-actions">
+                        <span class="playback-time">
+                            {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
+                        </span>
                         <span>极高</span>
                         <span>＋</span>
                         <span>词</span>
@@ -262,12 +305,16 @@
             </div>
         </div>
     </Transition>
+    <ContentReportDialog ref="reportDialog" />
+    <LyricCorrectionDialog ref="correctionDialog" />
 </template>
 
 <script setup>
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 
 import SongComments from './SongComments.vue'
+import ContentReportDialog from './ContentReportDialog.vue'
+import LyricCorrectionDialog from './LyricCorrectionDialog.vue'
 import { commentCounts, setCommentCount } from '../utils/commentCounts'
 import VolumeControl from './VolumeControl.vue'
 import PlaybackMode from './PlaybackMode.vue'
@@ -280,8 +327,10 @@ const commentCount = computed({
     set: (value) => setCommentCount(currentSong.value?.id, value)
 })
 
-import { player, seek } from '../utils/player'
+import { player, seek, trackKey } from '../utils/player'
 import { fetchLyricWithMeta, findActiveLyricIndex } from '../utils/lyrics'
+import { createLyricLoader } from '../utils/lyricLoader'
+import { handleCoverError } from '../utils/cover'
 
 const props = defineProps({
     visible: {
@@ -297,6 +346,8 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const currentSong = computed(() => props.song || player.song)
+const reportDialog = ref(null)
+const correctionDialog = ref(null)
 
 // 爱心（服务端真数据，与迷你播放条同源同步）
 const {
@@ -330,46 +381,66 @@ watch(
 const isPlaying = computed(() => player.isPlaying)
 const currentTime = computed(() => player.currentTime)
 const duration = computed(() => player.duration)
+const audioError = computed(() => player.audioError)
 
 const lyrics = ref([])
 const lyricOffset = ref(0)
 const lyricLoading = ref(false)
 const lyricError = ref('')
-let lyricReqId = 0
-let lyricPollTimer
 const LYRIC_POLL_MS = 5000
-
-function stopLyricPolling() {
-    clearTimeout(lyricPollTimer)
-    lyricPollTimer = undefined
-}
-
-function pollLyric(id, song) {
-    lyricPollTimer = setTimeout(async () => {
-        if (id !== lyricReqId || !props.visible) return
-        try {
-            const { lyrics: list, offset, status } = await fetchLyricWithMeta(song)
-            if (id !== lyricReqId || !props.visible) return
-            if (list.length) {
-                lyrics.value = list
-                lyricOffset.value = offset
-                lyricError.value = ''
-                activeLyric.value = findActiveLyricIndex(list, player.currentTime, offset)
-                nextTick(() => scrollToActiveLyric(true))
-            } else if (status === 'pending' || status === 'running') {
-                pollLyric(id, song)
-            } else if (status === 'review') {
-                lyricError.value = '歌词待复核'
-            }
-        } catch {
-            // 当前页面保留无歌词提示，重新打开时会再次读取。
-        }
-    }, LYRIC_POLL_MS)
-}
 const activeLyric = ref(-1)
 const browsedLyric = ref(-1)
+const hoveredLyric = ref(-1)
 let browsingLyrics = false
 const lyricsList = ref(null)
+
+function applyLoadedLyrics(list, offset) {
+    lyrics.value = list
+    lyricOffset.value = offset
+    lyricError.value = ''
+    activeLyric.value = findActiveLyricIndex(list, player.currentTime, offset)
+    nextTick(() => scrollToActiveLyric(true))
+}
+
+const lyricLoader = createLyricLoader({
+    fetchLyric: fetchLyricWithMeta,
+    isVisible: () => props.visible,
+    getSong: () => currentSong.value,
+    getSongKey: trackKey,
+    pollMs: LYRIC_POLL_MS,
+    onPlaceholder: () => {
+        browsingLyrics = false
+        browsedLyric.value = -1
+        lyrics.value = []
+    },
+    onReset: () => {
+        browsingLyrics = false
+        browsedLyric.value = -1
+        lyricError.value = ''
+        lyrics.value = []
+        lyricOffset.value = 0
+        activeLyric.value = -1
+    },
+    onLoadingChange: (loading) => {
+        lyricLoading.value = loading
+    },
+    onLoaded: ({ lyrics: list, offset, status }) => {
+        applyLoadedLyrics(list, offset)
+        if (list.length === 0) {
+            lyricError.value = status === 'review' ? '歌词待复核' : '暂时没有歌词'
+        }
+    },
+    onPollResult: ({ lyrics: list, offset, status }) => {
+        if (list.length) {
+            applyLoadedLyrics(list, offset)
+        } else if (status === 'review') {
+            lyricError.value = '歌词待复核'
+        }
+    },
+    onError: () => {
+        lyricError.value = '歌词加载失败'
+    }
+})
 
 const progressBar = ref(null)
 const isDraggingProgress = ref(false)
@@ -417,9 +488,9 @@ watch(
 )
 
 watch(
-    () => currentSong.value?.id ?? currentSong.value?.url,
+    () => trackKey(currentSong.value),
     () => {
-        loadLyrics()
+        lyricLoader.load()
     },
     { immediate: true }
 )
@@ -428,63 +499,21 @@ watch(
     () => props.visible,
     (visible) => {
         if (visible) {
-            loadLyrics()
+            lyricLoader.load()
         } else {
-            stopLyricPolling()
-            lyricReqId++
-            lyricLoading.value = false
+            lyricLoader.cancel()
         }
     }
 )
 
-async function loadLyrics() {
-    stopLyricPolling()
-    if (!props.visible) return
-    browsingLyrics = false
-    browsedLyric.value = -1
-    const id = ++lyricReqId
-    // 还没有真实歌曲（占位“加载中...”）时不发请求，避免刷屏 proxy error
-    const song = currentSong.value
-    if (
-        !song ||
-        (!song.id &&
-            !song.songId &&
-            (!song.name || song.name === '加载中...' || song.name === '未知歌曲'))
-    ) {
-        lyricLoading.value = false
-        lyrics.value = []
-        return
-    }
-    lyricLoading.value = true
-    lyricError.value = ''
-    lyrics.value = []
-    lyricOffset.value = 0
-    activeLyric.value = -1
-    try {
-        // 传整个 song 对象：有 id 走 /songs/{id}/lyric，无 id 走 by-name 兜底
-        const { lyrics: list, offset, status } = await fetchLyricWithMeta(song)
-        if (id !== lyricReqId) return
-        lyrics.value = list
-        lyricOffset.value = offset
-        if (list.length === 0) {
-            lyricError.value = status === 'review' ? '歌词待复核' : '暂时没有歌词'
-            if (status === 'pending' || status === 'running') pollLyric(id, song)
+watch(
+    () => player.audioRecoverySeq,
+    (seq) => {
+        if (seq > 0) {
+            lyricLoader.handleAudioRecovered()
         }
-        activeLyric.value = findActiveLyricIndex(
-            lyrics.value,
-            player.currentTime,
-            lyricOffset.value
-        )
-        nextTick(() => {
-            scrollToActiveLyric(true)
-        })
-    } catch (e) {
-        if (id !== lyricReqId) return
-        lyricError.value = '歌词加载失败'
-    } finally {
-        if (id === lyricReqId) lyricLoading.value = false
     }
-}
+)
 
 function updateBrowsedLyric() {
     const container = lyricsList.value
@@ -601,8 +630,7 @@ function close() {
 }
 
 onUnmounted(() => {
-    stopLyricPolling()
-    lyricReqId++
+    lyricLoader.cancel()
     document.removeEventListener('mousemove', handleProgressDrag)
     document.removeEventListener('mouseup', stopProgressDrag)
 })
@@ -853,6 +881,25 @@ onUnmounted(() => {
     padding: 50px 80px 30px 20px;
 }
 
+.lyric-tools {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.lyric-tools button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #c0c4cc;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.lyric-tools button:hover {
+    color: #fff;
+}
+
 .tabs {
     display: flex;
     width: max-content;
@@ -873,6 +920,27 @@ onUnmounted(() => {
     color: #fff;
     background: rgba(255, 255, 255, 0.13);
     font-weight: 600;
+}
+
+.audio-error-banner {
+    margin-bottom: 16px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: rgba(241, 39, 39, 0.18);
+    border: 1px solid rgba(241, 39, 39, 0.45);
+    color: #ffd6d6;
+    font-size: 13px;
+}
+
+.lyric-correction {
+    margin-left: 10px;
+    padding: 2px 6px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    cursor: pointer;
 }
 
 .lyrics-list {
@@ -924,6 +992,14 @@ onUnmounted(() => {
     transition:
         color 0.25s,
         transform 0.25s;
+}
+
+.lyric-line.clickable {
+    cursor: pointer;
+}
+
+.lyric-line.clickable:hover {
+    color: rgba(255, 255, 255, 0.75);
 }
 
 .lyric-line.browsing {
@@ -1121,13 +1197,20 @@ onUnmounted(() => {
 }
 
 .bottom-actions {
-    width: 25%;
+    min-width: 25%;
+    width: auto;
     display: flex;
     justify-content: flex-end;
     align-items: center;
     gap: 20px;
     color: #aaa;
     font-size: 13px;
+}
+
+.playback-time {
+    font-variant-numeric: tabular-nums;
+    color: #ccc;
+    white-space: nowrap;
 }
 
 @keyframes rotate-record {

@@ -26,10 +26,12 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.Collections;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -53,6 +55,10 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
     @Resource
     private RedisTemplate<String, String> redisTemplate;
 
+    private final AtomicLong nextPollAt = new AtomicLong();
+    private Clock clock = Clock.systemUTC();
+    private LyricWorker worker = this::runPython;
+
     @Override
     public SongLyricJob findOrEnqueue(Long songId, AudioVersion audio, String reference, boolean retryFailed) {
         SongLyricJob job = jobMapper.find(songId, audio.version());
@@ -61,17 +67,33 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
                 return null;
             }
             jobMapper.enqueue(songId, audio.version());
+            nextPollAt.set(0);
             job = jobMapper.find(songId, audio.version());
         }
         if (job != null && !reference.isBlank() && !reference.equals(job.getReferenceText())
+                && !"MANUAL_REVIEW".equals(job.getFailureReason())
                 && (REVIEW.equals(job.getStatus()) || READY.equals(job.getStatus()))) {
             jobMapper.requeueForReference(job.getId(), reference);
+            nextPollAt.set(0);
             job = jobMapper.find(songId, audio.version());
         } else if (job != null && retryFailed && FAILED.equals(job.getStatus())) {
-            jobMapper.requeueFailed(job.getId(), System.currentTimeMillis());
+            if (jobMapper.requeueFailed(job.getId(), clock.millis()) > 0) {
+                nextPollAt.set(0);
+            }
             job = jobMapper.find(songId, audio.version());
         }
         return job;
+    }
+
+    @Override
+    public SongLyricJob enqueueForNewSong(Long songId) {
+        AudioVersion audio = lyricAudioService.resolve(songId);
+        if (audio == null) {
+            return null;
+        }
+        jobMapper.enqueue(songId, audio.version());
+        nextPollAt.set(0);
+        return jobMapper.find(songId, audio.version());
     }
 
     @Override
@@ -115,16 +137,30 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
     }
 
     @Scheduled(fixedDelayString = "${lyric.generation.poll-delay-ms:2000}")
+    public void pollForJobs() {
+        var config = props.getGeneration();
+        if (!config.isEnabled()) {
+            return;
+        }
+        long now = clock.millis();
+        long scheduledAt = nextPollAt.get();
+        // 查询前设置空闲间隔，避免在查询结束时覆盖并发入队发出的唤醒信号。
+        if (now >= scheduledAt && nextPollAt.compareAndSet(scheduledAt, now + config.getIdlePollDelayMs())) {
+            processNext();
+        }
+    }
+
     public void processNext() {
         var config = props.getGeneration();
         if (!config.isEnabled()) {
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = clock.millis();
         SongLyricJob job = jobMapper.next(now);
         if (job == null) {
             return;
         }
+        nextPollAt.set(0);
         String token = UUID.randomUUID().toString();
         long lease = now + TimeUnit.SECONDS.toMillis(config.getTimeoutSeconds() + LEASE_MARGIN_SECONDS);
         if (jobMapper.claim(job.getId(), token, now, lease, job.getAttempts(), config.getMaxAttempts()) == 0) {
@@ -136,7 +172,7 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
         try {
             AudioVersion audio = lyricAudioService.resolve(job.getSongId());
             if (audio == null || !audio.version().equals(job.getAudioVersion())) {
-                finish(job, token, FAILED, null, null, 0);
+                fail(job, token, audio == null ? "AUDIO_UNAVAILABLE" : "AUDIO_CHANGED");
                 return;
             }
             SongLyric stored = songLyricMapper.selectById(job.getSongId());
@@ -146,11 +182,15 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
                 finish(job, token, REVIEW, null, "", 0);
                 return;
             }
-            String embedded = Id3LyricParser.readLyrics(audio.path().toFile());
-            WorkerResult result = runPython(audio.path(), reference, embedded, attempt);
+            String embedded;
+            WorkerResult result;
+            try (var localAudio = lyricAudioService.materialize(job.getSongId(), audio)) {
+                embedded = Id3LyricParser.readLyrics(localAudio.path().toFile());
+                result = worker.run(localAudio.path(), reference, embedded, attempt);
+            }
             AudioVersion current = lyricAudioService.resolve(job.getSongId());
             if (!Objects.equals(audio, current)) {
-                finish(job, token, FAILED, null, null, 0);
+                fail(job, token, current == null ? "AUDIO_UNAVAILABLE" : "AUDIO_CHANGED");
                 return;
             }
             if (result.verified() && !reference.isBlank() && LrcUtil.hasTimingsForAllLines(result.lrc())) {
@@ -168,20 +208,34 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
             if (attempt < config.getMaxAttempts()) {
                 retry(job, token, null, null);
             } else {
-                finish(job, token, FAILED, null, null, 0);
+                fail(job, token, e instanceof WorkerFailure failure ? failure.reason : "WORKER_ERROR");
             }
         }
     }
 
-    private void retry(SongLyricJob job, String token, String lrc, String reference) {
+    private int retry(SongLyricJob job, String token, String lrc, String reference) {
         long delay = TimeUnit.SECONDS.toMillis(props.getGeneration().getRetryDelaySeconds());
-        finish(job, token, PENDING, lrc, reference, System.currentTimeMillis() + delay);
+        return finish(job, token, PENDING, lrc, reference, clock.millis() + delay);
     }
 
-    private void finish(SongLyricJob job, String token, String status, String lrc, String reference, long available) {
-        long now = System.currentTimeMillis();
-        jobMapper.finish(job.getId(), token, now, status,
-                FAILED.equals(status) ? failedRetryAfter(now) : available, lrc, reference);
+    private int finish(SongLyricJob job, String token, String status, String lrc, String reference, long available) {
+        return finish(job, token, status, lrc, reference, available, null);
+    }
+
+    private void fail(SongLyricJob job, String token, String reason) {
+        finish(job, token, FAILED, null, null, failedRetryAfter(clock.millis()), reason);
+    }
+
+    private int finish(SongLyricJob job, String token, String status, String lrc, String reference,
+                       long available, String failureReason) {
+        long now = clock.millis();
+        int updated = jobMapper.finish(job.getId(), token, now, status,
+                available, lrc, reference, failureReason);
+        if (updated == 0) {
+            log.warn("歌曲 {} 任务 {} 写回状态 {} 被拒绝（租约已过期或已被其他 worker 接管）",
+                    job.getSongId(), job.getId(), status);
+        }
+        return updated;
     }
 
     private long failedRetryAfter(long now) {
@@ -203,8 +257,8 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
                     Path.of(config.getScript()).toAbsolutePath().toString(),
                     Path.of(config.getAlignmentDir()).toAbsolutePath().toString(),
                     request.toString(), response.toString());
-            // 模型缓存目录必须显式传入：服务方式启动的 JVM 没有交互 shell 的环境变量，
-            // 缺失时 worker 会在任务内现场下载模型（medium 约 1.5GB），300 秒超时内必然失败。
+            // 显式传入已配置的模型缓存目录，避免服务进程未继承交互终端的缓存设置。
+            // 若 worker 找不到本地模型，首次下载也会占用本次任务的超时预算。
             if (!config.getHfHubCache().isBlank()) {
                 builder.environment().put("HF_HUB_CACHE",
                         Path.of(config.getHfHubCache()).toAbsolutePath().toString());
@@ -215,11 +269,12 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
                     .start();
             try {
                 if (!process.waitFor(config.getTimeoutSeconds(), TimeUnit.SECONDS)) {
-                    throw new IOException("Python 歌词识别超时");
+                    throw new WorkerFailure("WORKER_TIMEOUT", "Python 歌词识别超时");
                 }
                 if (process.exitValue() != 0) {
                     String output = Files.readString(diagnostics);
-                    throw new IOException("Python 歌词识别退出: " + output.substring(Math.max(0, output.length() - 500)));
+                    throw new WorkerFailure("WORKER_EXIT",
+                            "Python 歌词识别退出: " + output.substring(Math.max(0, output.length() - 500)));
                 }
             } finally {
                 if (process.isAlive()) {
@@ -236,9 +291,24 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
         }
     }
 
+    @FunctionalInterface
+    public interface LyricWorker {
+        WorkerResult run(Path audio, String reference, String embedded, int attempt)
+                throws IOException, InterruptedException;
+    }
+
     private record WorkerRequest(String audio, String reference, String embedded, String model) {
     }
 
-    private record WorkerResult(boolean verified, String lrc) {
+    private static final class WorkerFailure extends IOException {
+        private final String reason;
+
+        private WorkerFailure(String reason, String message) {
+            super(message);
+            this.reason = reason;
+        }
+    }
+
+    public record WorkerResult(boolean verified, String lrc) {
     }
 }

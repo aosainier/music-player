@@ -1,10 +1,17 @@
 package com.example.firstspringboot.service;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.example.firstspringboot.entity.Song;
+import com.example.firstspringboot.enums.SongAuditStatus;
+import com.example.firstspringboot.enums.SongModerationStatus;
+import com.example.firstspringboot.enums.SongPublishStatus;
 import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.service.SongRankService.Type;
 import com.example.firstspringboot.vo.SongRankVO;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -58,6 +65,11 @@ class SongRankServiceTest {
     private SongMapper songs;
     @Mock
     private ZSetOperations<String, String> zsets;
+
+    @BeforeAll
+    static void initMetadata() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "song-rank-test"), Song.class);
+    }
 
     @ParameterizedTest
     @CsvSource({"2021-01-01, 20210101, 202053, 202101", "2018-12-31, 20181231, 201901, 201812"})
@@ -130,8 +142,32 @@ class SongRankServiceTest {
         ArgumentCaptor<LambdaQueryWrapper<Song>> query = ArgumentCaptor.captor();
         verify(songs).selectList(query.capture());
         assertThat(query.getValue().getSqlSegment())
+                .contains("audit_status")
+                .contains("publish_status")
+                .contains("moderation_status")
                 .contains("create_time BETWEEN DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) AND CURRENT_TIMESTAMP");
-        assertThat(query.getValue().getParamNameValuePairs()).isEmpty();
+        assertThat(query.getValue().getParamNameValuePairs().values())
+                .containsExactlyInAnyOrder(SongAuditStatus.APPROVED, SongPublishStatus.ONLINE, SongModerationStatus.NORMAL);
+    }
+
+    @Test
+    void cachedRankEntriesHideOfflineBannedAndPendingSongs() {
+        Song visible = song(1, NOW);
+        Song offline = song(2, NOW);
+        offline.setPublishStatus(SongPublishStatus.OFFLINE);
+        Song banned = song(3, NOW);
+        banned.setModerationStatus(SongModerationStatus.BANNED);
+        Song pending = song(4, NOW);
+        pending.setAuditStatus(SongAuditStatus.PENDING);
+
+        when(redis.opsForZSet()).thenReturn(zsets);
+        when(zsets.reverseRangeWithScores(DAY_KEY, 0, 9)).thenReturn(orderedTuples(
+                TypedTuple.of("3", 100d), TypedTuple.of("2", 90d), TypedTuple.of("4", 80d), TypedTuple.of("1", 50d)));
+        when(songs.selectByIds(Set.of(3L, 2L, 4L, 1L))).thenReturn(List.of(visible, offline, banned, pending));
+
+        List<SongRankVO> rank = service().list(Type.DAY, 10, NOW);
+
+        assertThat(rank).extracting(row -> row.song().getId()).containsExactly(1L);
     }
 
     @Test
@@ -176,6 +212,9 @@ class SongRankServiceTest {
         Song song = new Song();
         song.setId(id);
         song.setCreateTime(createTime);
+        song.setAuditStatus(SongAuditStatus.APPROVED);
+        song.setPublishStatus(SongPublishStatus.ONLINE);
+        song.setModerationStatus(SongModerationStatus.NORMAL);
         return song;
     }
 

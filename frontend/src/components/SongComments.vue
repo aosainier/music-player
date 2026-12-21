@@ -96,8 +96,11 @@
                                     @click="like(item)"
                                 >
                                     ♡ {{ item.likeCount || '' }}</button
-                                ><button @click="replyTo(item)">回复</button
-                                ><button
+                                ><button @click="replyTo(item)">回复</button>
+                                <button v-if="!item.demo && item.id" @click="reportDialog?.open('COMMENT', item.id)">
+                                    举报
+                                </button>
+                                <button
                                     v-if="Number(item.userId) === viewerId"
                                     @click="remove(item)"
                                 >
@@ -123,8 +126,12 @@
                                         :disabled="reply.busy"
                                         @click="like(reply)"
                                     >
-                                        ♡ {{ reply.likeCount || '' }}</button
-                                    ><button
+                                        ♡ {{ reply.likeCount || '' }}
+                                    </button>
+                                    <button v-if="reply.id" @click="reportDialog?.open('COMMENT', reply.id)">
+                                        举报
+                                    </button>
+                                    <button
                                         v-if="Number(reply.userId) === viewerId"
                                         @click="remove(reply, item)"
                                     >
@@ -204,6 +211,7 @@
             >
         </div>
     </el-dialog>
+    <ContentReportDialog ref="reportDialog" />
 </template>
 <script setup>
 import { ref, watch, nextTick } from 'vue'
@@ -211,6 +219,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
 import { setCommentCount } from '../utils/commentCounts'
 import UserAvatar from './UserAvatar.vue'
+import ContentReportDialog from './ContentReportDialog.vue'
 import { currentProfile } from '../utils/userProfile'
 function commentAvatar(item) {
     const own = localStorage.getItem('current_user_id')
@@ -236,6 +245,7 @@ const items = ref([]),
     input = ref(null),
     scrollArea = ref(null)
 const composerOpen = ref(false)
+const reportDialog = ref(null)
 const inlineInput = ref(null)
 const drafts = new Map()
 let generation = 0

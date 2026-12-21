@@ -1,9 +1,11 @@
 package com.example.firstspringboot.controller;
 
 import com.example.firstspringboot.config.SecurityConfig;
+import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.exception.UnauthorizedException;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
 import com.example.firstspringboot.mapper.SongPlayEventMapper;
+import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.UserListeningService;
 import com.example.firstspringboot.vo.ListeningReportVO;
@@ -47,6 +49,8 @@ class UserListeningControllerTest {
 
     @MockitoBean
     private AuthSessionService authSessionService;
+    @MockitoBean
+    private UserMapper users;
 
     @ParameterizedTest
     @ValueSource(strings = {HISTORY_PATH, REPORT_PATH})
@@ -179,6 +183,7 @@ class UserListeningControllerTest {
 
     private MockHttpServletRequestBuilder authenticatedGet(String path) {
         when(authSessionService.authenticate(TOKEN)).thenReturn(USER_ID);
+        when(users.selectActiveRole(USER_ID)).thenReturn(UserRole.USER);
         return get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN);
     }
 }

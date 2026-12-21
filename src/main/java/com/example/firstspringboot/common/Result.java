@@ -9,6 +9,7 @@ import lombok.Data;
  * 0   成功
  * 400 参数错误（校验失败、路径参数非法）
  * 401 未授权（未登录 / token 失效）
+ * 403 权限不足
  * 460 需要填写或刷新图形验证码
  * 461 图形验证码错误或过期
  * 462 用户名或密码错误
@@ -27,6 +28,7 @@ public class Result<T> {
     public static final int CODE_BAD_REQUEST = 400;
     /** 错误码：未授权 */
     public static final int CODE_UNAUTHORIZED = 401;
+    public static final int CODE_FORBIDDEN = 403;
     /** 错误码：需要填写或刷新图形验证码 */
     public static final int CODE_CAPTCHA_REQUIRED = 460;
     public static final int CODE_CAPTCHA_INVALID = 461;
@@ -102,14 +104,14 @@ public class Result<T> {
     }
 
     /**
-     * 失败返回（兜底业务错误码 500）
-     *
-     * 例如：
-     * 用户不存在
-     * 密码错误
+     * 使用通用业务错误码 500 返回失败，例如邮箱绑定申请已失效。
      */
     public static <T> Result<T> error(String message) {
         return error(CODE_ERROR, message);
+    }
+
+    public static Result<Void> forbidden() {
+        return error(CODE_FORBIDDEN, "权限不足，无法执行此操作");
     }
 
     /**

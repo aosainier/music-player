@@ -30,6 +30,11 @@ public class SongVO {
     private String album;
 
     /**
+     * 曲风
+     */
+    private String genre;
+
+    /**
      * 封面地址
      */
     private String cover;
@@ -58,6 +63,7 @@ public class SongVO {
         vo.setName(song.getName());
         vo.setArtist(song.getArtist());
         vo.setAlbum(song.getAlbum());
+        vo.setGenre(song.getGenre());
         vo.setCover(song.getCover());
         vo.setUrl(song.getUrl());
         vo.setDuration(song.getDuration());

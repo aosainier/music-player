@@ -8,6 +8,13 @@
         </constructor>
     </resultMap>
 
+    <resultMap id="dailyPlayStat" type="com.example.firstspringboot.mapper.DailyPlayStat">
+        <constructor>
+            <idArg column="stat_date" javaType="java.time.LocalDate"/>
+            <arg column="play_count" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
     <insert id="summarize">
         INSERT INTO song_play_daily_stats (stat_date, song_id, play_count)
         SELECT totals.stat_date, totals.song_id, totals.play_count
@@ -26,5 +33,29 @@
         WHERE stat_date &gt;= #{start} AND stat_date &lt; #{end}
         GROUP BY song_id
         HAVING SUM(play_count) &gt; 0
+    </select>
+
+    <select id="sumEffectivePlaysByCreator" resultType="long">
+        SELECT COALESCE(SUM(d.play_count), 0)
+        FROM song_play_daily_stats d
+        INNER JOIN song s ON d.song_id = s.id
+        WHERE s.creator_id = #{creatorId}
+    </select>
+
+    <select id="sumEffectivePlaysByCreatorOnDate" resultType="long">
+        SELECT COALESCE(SUM(d.play_count), 0)
+        FROM song_play_daily_stats d
+        INNER JOIN song s ON d.song_id = s.id
+        WHERE s.creator_id = #{creatorId}
+          AND d.stat_date = #{statDate}
+    </select>
+
+    <select id="selectDailyTrendBySong" resultMap="dailyPlayStat">
+        SELECT stat_date, play_count
+        FROM song_play_daily_stats
+        WHERE song_id = #{songId}
+          AND stat_date &gt;= #{start}
+          AND stat_date &lt;= #{end}
+        ORDER BY stat_date ASC
     </select>
 </mapper>

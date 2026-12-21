@@ -30,7 +30,7 @@
 
         <!-- 歌曲信息 -->
         <div class="song-info" title="点击打开歌词" @click="openLyric">
-            <img :src="currentSong.cover" :alt="currentSong.name" />
+            <img :src="currentSong.cover" :alt="currentSong.name" @error="handleCoverError" />
             <div class="song-text">
                 <div class="song-name">{{ currentSong.name }}</div>
                 <div class="artist">{{ currentSong.artist }}</div>
@@ -38,6 +38,9 @@
                     作曲：{{ currentSong.composer }}
                 </div>
                 <div v-if="currentSong.album" class="album">{{ currentSong.album }}</div>
+                <div v-if="audioError" class="audio-error" role="alert" :title="audioError">
+                    {{ audioError }}
+                </div>
             </div>
         </div>
 
@@ -116,6 +119,9 @@
 
         <!-- 右侧操作 -->
         <div class="actions">
+            <span v-if="currentSong.id != null || resolvedPlayUrl" class="playback-time">
+                {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
+            </span>
             <VolumeControl />
             <button class="action-button" title="播放列表">☰</button>
         </div>
@@ -124,7 +130,7 @@
             :volume="player.volume"
             :muted="player.isMuted"
             ref="audio"
-            :src="currentSong.url"
+            :src="resolvedPlayUrl"
             @timeupdate="updateTime"
             @loadedmetadata="loaded"
             @play="handlePlay"
@@ -134,31 +140,37 @@
             @seeked="handleSeeked"
             @pause="handlePause"
             @ended="handleEnded"
-            @error="stopPlaybackReport"
+            @error="handleAudioError"
         ></audio>
     </div>
 </template>
 
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import defaultCover from '../assets/default.jpg'
 import VolumeControl from './VolumeControl.vue'
 import PlaybackMode from './PlaybackMode.vue'
 import PlaybackIcon from './PlaybackIcon.vue'
 import { commentCounts, setCommentCount } from '../utils/commentCounts'
 import { recordRecent } from '../utils/musicLibrary'
-import { reportPlay, getCommentCount, getLikedSongs } from '../api/song'
+import { reportPlay, getCommentCount, getLikedSongs, getSongPlayUrl } from '../api/song'
 import { currentSession } from '../api/sessionRefresh'
 import { useSongLike } from '../composables/useSongLike'
 import { formatCount } from '../utils/format'
+import { handleCoverError } from '../utils/cover'
 import { createPlayReportTracker } from '../utils/playReport'
 import { getSongKey } from '../utils/song'
+import { createPlaybackUrlManager, isLocalMetadataUrl } from '../utils/playbackUrlManager'
 import {
     player,
     setSong,
+    setResolvedPlayUrl,
     setCurrentTime,
     setDuration,
     setPlaying,
+    setAudioError,
+    markAudioRecovered,
     loadLocalMetadata,
     restorePlayback,
     savePlayback,
@@ -191,11 +203,14 @@ const audio = ref(null)
 
 // 直接使用全局 player 状态
 const currentSong = computed(() => player.song)
+const resolvedPlayUrl = computed(() => player.playUrl)
 const isPlaying = computed(() => player.isPlaying)
 const currentTime = computed(() => player.currentTime)
 const duration = computed(() => player.duration)
+const audioError = computed(() => player.audioError)
 const playbackSession = currentSession()
 const playbackReport = createPlayReportTracker((report) => reportPlay(report, playbackSession))
+const urlManager = createPlaybackUrlManager({ fetchPlayUrl: getSongPlayUrl })
 let mediaPlaying = false
 const getReportSongId = (song = currentSong.value) => song.id ?? song.songId
 
@@ -302,18 +317,80 @@ const stopScrub = () => {
 }
 
 let playVersion = 0
+let pendingNoticeVersion = 0
+let reportedErrorVersion = 0
+
 const playNewSong = (event) => {
     const song = event.detail?.song ?? event.detail
-    if (!song?.url) return
+    if (!song || (song.id == null && song.songId == null && !song.url)) {
+        ElMessage.error('当前歌曲缺少音频地址，无法播放')
+        return
+    }
     setQueue(song, event.detail.queue)
-    playTrack(song)
+    playTrack(song, true)
 }
 
-const playTrack = async (song) => {
+const reportMissingOrInvalidAudio = (version = playVersion, customMessage = '') => {
+    stopPlaybackReport()
+    setPlaying(false)
+    notifyPlayState(false)
+    pendingNoticeVersion = 0
+    const msg =
+        customMessage || `音频加载失败，请确认音频文件已就绪（${currentSong.value.name || '当前歌曲'}）`
+    setAudioError(msg)
+    if (reportedErrorVersion !== version) {
+        reportedErrorVersion = version
+        ElMessage.error(msg)
+    }
+}
+
+const handleAudioError = async () => {
+    if (!resolvedPlayUrl.value) return
+    const version = playVersion
+    const savedTime = Math.max(audio.value?.currentTime || 0, player.currentTime || 0)
+    const shouldResumePlay = player.isPlaying || Boolean(audio.value && !audio.value.paused)
+    stopPlaybackReport()
+
+    try {
+        const refreshed = await urlManager.refreshAfterError(currentSong.value, player)
+        if (refreshed.stale || version !== playVersion) return
+        if (!refreshed.skipped) {
+            resumeTime = savedTime
+            setResolvedPlayUrl(refreshed)
+            await nextTick()
+            if (version !== playVersion || !audio.value) return
+            audio.value.load()
+            if (shouldResumePlay) {
+                try {
+                    await audio.value.play()
+                } catch (err) {
+                    if (version !== playVersion || err?.name === 'AbortError') return
+                    if (err?.name === 'NotAllowedError') {
+                        setPlaying(false)
+                        return
+                    }
+                    reportMissingOrInvalidAudio(version)
+                }
+            }
+            return
+        }
+        reportMissingOrInvalidAudio(version)
+    } catch (error) {
+        if (version !== playVersion) return
+        reportMissingOrInvalidAudio(version, error?.response?.data?.message || error?.message)
+    }
+}
+
+const playTrack = async (song, announce = false) => {
     stopPlaybackReport()
     if (isScrubbing.value) stopScrub()
     playbackReport.reset(getReportSongId(song))
     const version = ++playVersion
+    if (announce) pendingNoticeVersion = version
+    reportedErrorVersion = 0
+    const sameTrackRecovery =
+        trackKey(player.song) === trackKey(song) &&
+        Boolean(player.audioError || audio.value?.error)
 
     resumeTime = 0
 
@@ -329,13 +406,26 @@ const playTrack = async (song) => {
     setCurrentTime(0)
     setDuration(0)
     setPlaying(false)
+    setAudioError('')
     hoverRatio.value = 0
     showProgressTime.value = false
 
-    // 读 mp3 内嵌 ID3：封面/专辑等库里有就以库为准，缺的用文件内嵌的补（如封面图）
-    loadLocalMetadata(song.url)
+    let resolved
+    try {
+        resolved = await urlManager.resolveForTrack(song)
+    } catch (error) {
+        if (version !== playVersion) return
+        reportMissingOrInvalidAudio(version, error?.response?.data?.message || error?.message)
+        return
+    }
+    if (resolved.stale || version !== playVersion || !audio.value) return
 
-    if (!audio.value) return
+    setResolvedPlayUrl(resolved)
+
+    // 仅对本地静态音频读取 ID3 标签，避免拉取大体积远端 MinIO 文件
+    if (isLocalMetadataUrl(resolved.url, resolved.temporary)) {
+        loadLocalMetadata(resolved.url)
+    }
 
     // 等 Vue 把新 url 刷进 <audio :src> 再加载，否则 src 还是旧值（首次为空串），
     // load()/play() 会静默失败，表现为"点了没反应"
@@ -345,8 +435,24 @@ const playTrack = async (song) => {
 
     try {
         await audio.value.play()
-    } catch {
-        if (version === playVersion) setPlaying(false)
+        if (version === playVersion && !audio.value?.error) {
+            setAudioError('')
+            if (pendingNoticeVersion === playVersion) {
+                pendingNoticeVersion = 0
+                ElMessage.success(`正在播放：${currentSong.value.name || '当前歌曲'}`)
+            }
+            if (sameTrackRecovery) {
+                markAudioRecovered()
+            }
+        }
+    } catch (err) {
+        if (version !== playVersion || err?.name === 'AbortError') return
+        if (err?.name === 'NotAllowedError') {
+            pendingNoticeVersion = 0
+            setPlaying(false)
+            return
+        }
+        reportMissingOrInvalidAudio(version)
     }
 }
 
@@ -360,7 +466,9 @@ const notifyPlayState = (playing) => {
 }
 
 const handlePlay = () => {
+    if (audio.value?.error) return
     recordRecent(player.song)
+    setAudioError('')
     setPlaying(true)
     notifyPlayState(true)
 }
@@ -387,6 +495,7 @@ const stopPlaybackReport = () => {
 }
 
 const handlePlaying = () => {
+    urlManager.markPlaybackHealthy()
     mediaPlaying = true
     resumePlaybackReport()
 }
@@ -411,16 +520,60 @@ const handlePause = () => {
 const handleTogglePlay = () => togglePlay()
 
 const togglePlay = async () => {
-    if (!audio.value || !currentSong.value.url) return
+    if (!audio.value || (currentSong.value.id == null && !resolvedPlayUrl.value)) return
 
     if (audio.value.paused) {
+        const version = ++playVersion
+        reportedErrorVersion = 0
+        const recovering = Boolean(player.audioError || audio.value.error)
+        const needsRefresh =
+            urlManager.shouldRefreshBeforePlay(currentSong.value, player) || recovering
         if (audio.value.ended) {
             stopPlaybackReport()
             playbackReport.reset(getReportSongId())
+            resumeTime = 0
+        }
+        if (needsRefresh) {
+            resumeTime = audio.value.ended
+                ? 0
+                : audio.value.currentTime || resumeTime || player.currentTime || 0
+            setAudioError('')
+            let resolved
+            try {
+                resolved = await urlManager.resolveForTrack(currentSong.value, { resetRetry: true })
+            } catch (error) {
+                if (version !== playVersion) return
+                reportMissingOrInvalidAudio(
+                    version,
+                    error?.response?.data?.message || error?.message
+                )
+                return
+            }
+            if (resolved.stale || version !== playVersion || !audio.value) return
+            setResolvedPlayUrl(resolved)
+            await nextTick()
+            if (version !== playVersion || !audio.value) return
+            audio.value.load()
         }
         try {
             await audio.value.play()
-        } catch {}
+            if (version === playVersion && !audio.value?.error) {
+                setAudioError('')
+                if (recovering) {
+                    if (isLocalMetadataUrl(player.playUrl, player.playUrlTemporary)) {
+                        loadLocalMetadata(player.playUrl)
+                    }
+                    markAudioRecovered()
+                }
+            }
+        } catch (err) {
+            if (version !== playVersion || err?.name === 'AbortError') return
+            if (err?.name === 'NotAllowedError') {
+                setPlaying(false)
+                return
+            }
+            reportMissingOrInvalidAudio(version)
+        }
         return
     }
 
@@ -511,7 +664,9 @@ const formatTime = (time) => {
 
 onMounted(() => {
     window.addEventListener('pagehide', savePlayback)
-    if (player.song.url) loadLocalMetadata(player.song.url)
+    if (isLocalMetadataUrl(player.playUrl, player.playUrlTemporary)) {
+        loadLocalMetadata(player.playUrl)
+    }
     window.addEventListener('play-song', playNewSong)
     window.addEventListener('previous-song', previous)
     window.addEventListener('next-song', next)
@@ -521,6 +676,7 @@ onMounted(() => {
 
 onUnmounted(() => {
     savePlayback()
+    urlManager.cancel()
     window.removeEventListener('pagehide', savePlayback)
     ++playVersion
     window.removeEventListener('play-song', playNewSong)
@@ -737,6 +893,15 @@ const handleSeekAudio = (event) => {
     font-size: 11px;
 }
 
+.audio-error {
+    margin-top: 3px;
+    color: #f12727;
+    font-size: 11px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
 /* 播放控制 */
 .player {
     flex: 1;
@@ -812,12 +977,19 @@ const handleSeekAudio = (event) => {
 
 /* 右侧操作 */
 .actions {
-    width: 180px;
+    width: 240px;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 20px;
+    gap: 16px;
     flex-shrink: 0;
+}
+
+.playback-time {
+    color: #888;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 audio {

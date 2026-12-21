@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import jsmediatags from 'jsmediatags'
 import defaultCover from '../assets/default.jpg'
+import { isTemporaryOrMinioUrl } from './playbackUrlManager'
 
 export const playbackModes = [
     { id: 'ordered', label: '顺序播放' },
@@ -11,23 +12,46 @@ export const playbackModes = [
 
 export const player = reactive({
     song: { id: null, name: '', artist: '', album: '', composer: '', cover: defaultCover, url: '' },
+    playUrl: '',
+    playUrlExpiresAt: null,
+    playUrlTemporary: false,
     queue: [],
     mode: 'ordered',
     isPlaying: false,
     currentTime: 0,
     duration: 0,
     volume: 1,
-    isMuted: false
+    isMuted: false,
+    audioError: '',
+    audioRecoverySeq: 0
 })
 
-/** 设置当前歌曲并重置播放进度。 */
+/** 设置当前歌曲并重置播放进度与已签发地址。 */
 export function setSong(song) {
     if (!song) return
-    player.song = { composer: '', ...song }
+    player.song = { composer: '', ...song, id: song.id ?? song.songId ?? null }
     if (!player.song.cover) player.song.cover = defaultCover
+    player.playUrl = ''
+    player.playUrlExpiresAt = null
+    player.playUrlTemporary = false
     player.currentTime = 0
     player.duration = 0
     player.isPlaying = false
+    player.audioError = ''
+}
+
+export function setResolvedPlayUrl({ url = '', expiresAt = null, temporary = false } = {}) {
+    player.playUrl = url || ''
+    player.playUrlExpiresAt = expiresAt ?? null
+    player.playUrlTemporary = Boolean(temporary)
+}
+
+export function setAudioError(message = '') {
+    player.audioError = String(message || '')
+}
+
+export function markAudioRecovered() {
+    player.audioRecoverySeq += 1
 }
 
 /** 统一跳转入口：歌词点击和进度条均控制 PlayerBar 中的唯一音频元素。 */
@@ -105,9 +129,26 @@ export function getCurrentSong() {
     return player.song
 }
 
+function sanitizePersistedSong(song) {
+    if (!song) return null
+    const id = song.id ?? song.songId ?? null
+    const rawUrl = typeof song.url === 'string' ? song.url : ''
+    const persistedUrl = rawUrl && !isTemporaryOrMinioUrl(rawUrl) ? rawUrl : ''
+    return {
+        id,
+        name: song.name || '',
+        artist: song.artist || '',
+        album: song.album || '',
+        composer: song.composer || '',
+        cover: song.cover?.startsWith('data:') ? defaultCover : song.cover || defaultCover,
+        duration: song.duration ?? null,
+        url: persistedUrl
+    }
+}
+
 // 固定记录所属账号，切换账号后的 pagehide 不能写进另一个账号。
 let playbackOwner = null
-/** 只恢复当前账号的播放状态，不自动播放。 */
+/** 只恢复当前账号的播放状态（不持久化临时签名地址），不自动播放。 */
 export function restorePlayback() {
     const id = localStorage.getItem('current_user_id')
     playbackOwner = id
@@ -124,14 +165,19 @@ export function restorePlayback() {
         cover: defaultCover,
         url: ''
     }
+    player.playUrl = ''
+    player.playUrlExpiresAt = null
+    player.playUrlTemporary = false
     player.queue = []
     player.mode = playbackModes.some((mode) => mode.id === saved?.mode) ? saved.mode : 'ordered'
     player.currentTime = 0
     player.duration = 0
     player.isPlaying = false
-    if (saved?.song && typeof saved.song.url === 'string' && saved.song.url) {
-        player.song = { ...player.song, ...saved.song }
-        setQueue(saved.song, saved.queue)
+    player.audioError = ''
+    const restoredSong = saved?.song ? sanitizePersistedSong(saved.song) : null
+    if (restoredSong && (restoredSong.id != null || restoredSong.url)) {
+        player.song = { ...player.song, ...restoredSong }
+        setQueue(restoredSong, saved.queue)
         player.currentTime = Number.isFinite(saved.currentTime) ? Math.max(0, saved.currentTime) : 0
         player.duration = Number.isFinite(saved.duration) ? Math.max(0, saved.duration) : 0
         player.volume = Number.isFinite(saved.volume) ? Math.min(1, Math.max(0, saved.volume)) : 1
@@ -140,20 +186,15 @@ export function restorePlayback() {
 }
 export function savePlayback() {
     const id = playbackOwner
-    if (!id || !player.song.url) return
-    // 内嵌封面可能是大体积 data URL，恢复时重新提取，避免撑满浏览器存储。
-    const song = { ...player.song }
-    if (song.cover?.startsWith('data:')) song.cover = defaultCover
+    if (!id || (player.song.id == null && !player.song.url)) return
+    const song = sanitizePersistedSong(player.song)
     try {
         localStorage.setItem(
             `last-playback:${id}`,
             JSON.stringify({
                 song,
                 mode: player.mode,
-                queue: player.queue.map(({ cover, ...track }) => ({
-                    ...track,
-                    cover: cover?.startsWith('data:') ? defaultCover : cover
-                })),
+                queue: player.queue.map(sanitizePersistedSong).filter(Boolean),
                 currentTime: player.currentTime,
                 duration: player.duration,
                 volume: player.volume,
@@ -163,7 +204,7 @@ export function savePlayback() {
     } catch {}
 }
 
-/** 统一派发播放请求；保留歌曲的全部元数据，由 PlayerBar 执行播放。 */
+/** 统一派发播放请求；保留歌曲的全部元数据，由 PlayerBar 统一取址并执行播放。 */
 export function trackKey(song) {
     return String(song.id ?? song.songId ?? song.url)
 }
@@ -171,14 +212,18 @@ export function trackKey(song) {
 export function setQueue(song, queue) {
     const playable = new Map()
     for (const track of Array.isArray(queue) ? queue : []) {
-        if (track?.url) playable.set(trackKey(track), { ...track })
+        if (track && (track.id != null || track.songId != null || track.url)) {
+            playable.set(trackKey(track), { ...track })
+        }
     }
-    playable.set(trackKey(song), { ...song })
+    if (song && (song.id != null || song.songId != null || song.url)) {
+        playable.set(trackKey(song), { ...song })
+    }
     player.queue = [...playable.values()]
 }
 
 export function requestPlaySong(song, queue) {
-    if (!song?.url) return false
+    if (!song || (song.id == null && song.songId == null && !song.url)) return false
     window.dispatchEvent(new CustomEvent('play-song', { detail: { song, queue } }))
     return true
 }

@@ -107,6 +107,13 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- MinIO 对象存储 SDK -->
+		<dependency>
+			<groupId>io.minio</groupId>
+			<artifactId>minio</artifactId>
+			<version>8.5.17</version>
+		</dependency>
+
 	</dependencies>
 
 	<build>

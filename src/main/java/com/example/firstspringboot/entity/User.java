@@ -3,6 +3,7 @@ package com.example.firstspringboot.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.example.firstspringboot.enums.UserRole;
 import lombok.Data;
 
 import java.time.LocalDate;
@@ -80,6 +81,8 @@ public class User {
      * 状态：1正常，0禁用
      */
     private Integer status;
+
+    private UserRole role;
 
     /**
      * 创建时间

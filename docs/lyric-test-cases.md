@@ -5,7 +5,7 @@ LyricCacheServiceImpl / LyricAudioService / LrcUtil / LyricController / whisper 
 
 约定：APP = 启动中的 Spring Boot（generation.enabled=true，HF 缓存指向
 target/lyric-real-run/model-cache）；DB = music 库；RCLI = redis-cli。
-状态值：pending / running / ready / review / failed。
+任务状态包括 `pending`、`running`、`ready`、`review` 和 `failed`。歌词接口在暂无歌词或可报告的任务状态时也可能返回 `unavailable`。
 
 ---
 
@@ -19,21 +19,21 @@ target/lyric-real-run/model-cache）；DB = music 库；RCLI = redis-cli。
 - 预期：两次都返回完整 LRC，status=ready，offset 生效；第二次命中 Redis
 - 验证：响应体比对 DB；`RCLI GET lyric:published:v2:1:{version}` 存在且 TTL≤60s
 
-### TC-N02 无词歌曲自动入队→small 成功→READY→发布
-- 目的：主链路端到端
-- 前置：某歌无 song_lyric 行、无 job 行，音频存在
+### TC-N02 无参考词的歌曲自动入队并生成待审核草稿
+- 目的：验证从首次查询、后台入队到返回待审核状态的流程
+- 前置：启用生成且入队额度可用，歌曲有本地音频，无同名 LRC、song_lyric 记录和已有任务；首次转写可生成非空草稿
 - 输入：GET /songs/{id}/lyric
-- 步骤：1) 请求（预期 status=pending、内容空）2) 等调度器跑完 3) 再请求
-- 预期：第三次返回 LRC 且 status=ready；job 状态 ready，attempts=1，reference_text 为空（无 manual 参考词时不写）
-- 验证：`SELECT status,attempts FROM song_lyric_job WHERE song_id=?`
+- 步骤：首次请求触发入队，等待任务生成草稿后再次查询
+- 预期：首次查询在任务完成前返回 `pending` 或 `running`，`lrc` 为空。生成草稿后，接口返回 `review` 和空 `lrc`
+- 验证：任务记录的 `status=review`、`attempts=1`、`reference_text=''`，`lrc_content` 中保留转写草稿
 
 ### TC-N03 有参考词的完整对齐（embedded 快路径）
 - 目的：mp3 内嵌 LRC 与参考词逐行一致时零转写出结果
-- 前置：manual raw_content=N 行；mp3 USLT 内嵌相同 N 行的 LRC 且时间合法递增
+- 前置：manual raw_content=N 行，lrc_content 为空；音频旁无同名 LRC，也无已有任务；MP3 的 USLT 内嵌相同 N 行的 LRC，时间合法且递增
 - 输入：触发一次任务
 - 步骤：观察 worker stderr
-- 预期：不出现"加载 faster-whisper"日志（未转写），直接 verified=true → ready
-- 验证：任务耗时 <5s；job.lrc_content 与内嵌时间一致
+- 预期：worker 使用内嵌时间戳通过核验，任务进入 `ready`，随后查询接口返回可展示的 LRC
+- 验证：任务结果和接口返回的 LRC 均与内嵌歌词的行文本及时间对应
 
 ### TC-N04 by-name 唯一命中
 - 目的：按歌名+歌手兜底查询
@@ -72,12 +72,11 @@ target/lyric-real-run/model-cache）；DB = music 库；RCLI = redis-cli。
 - 验证：响应 LRC 含正文；入队任务 reference_text 无"[ti:"字样
 
 ### TC-B03 超长音频三位分钟戳
-- 目的：>99 分钟不卡发布（分钟位放宽 \d{1,3}）
-- 前置：构造 LRC 首行 `[100:05.00]前奏`
-- 输入：hasTimingsForAllLines 判定
-- 步骤：单元断言或经 manual 发布验证
-- 预期：校验通过
-- 验证：JUnit 断言 true（本轮已用 LrcCheck 验过，回归即可）
+- 目的：核对后端发布校验和 Vue 播放器解析的分钟位数边界
+- 输入：分别使用 `[99:05.00]前奏` 和 `[100:05.00]前奏`
+- 步骤：将两条样例分别传给后端 `hasTimingsForAllLines` 和前端 `parseLrc`
+- 当前结果：后端对两条均返回 `true`。前端接受 99 分钟并解析出一行，遇到 100 分钟时跳过该行
+- 端到端验收：如需支持三位分钟戳，播放器还须解析出 100 分钟这一行，起始时间应为 6,005 秒
 
 ### TC-B04 同名双版本不互相借词
 - 目的：录音室版/现场版隔离
@@ -90,9 +89,9 @@ target/lyric-real-run/model-cache）；DB = music 库；RCLI = redis-cli。
 ### TC-B05 未通过校验的重试次数边界
 - 目的：maxAttempts=2 的两条终态分支
 - 前置：A 歌无参考词；B 歌同样
-- 输入：A 让 worker 正常返回但 verified=false；B 让 worker 抛异常
+- 输入：A 让 worker 正常返回 verified=false 且草稿为空；B 让 worker 抛异常
 - 步骤：各跑两轮 attempt
-- 预期：A 第二轮后 status=review（草稿留档）；B 第二轮后 status=failed 且 available_at=now+300s
+- 预期：A 第二轮后 status=review；B 第二轮后 status=failed，available_at 按配置的失败重试冷却期计算
 - 验证：`SELECT status,attempts,available_at FROM song_lyric_job`
 
 ### TC-B06 参考词空白差异不触发重排

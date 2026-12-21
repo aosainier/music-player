@@ -56,6 +56,11 @@ export function refreshDue(session, now = Date.now()) {
     return Boolean(session?.refreshToken && session.expiresAt - now < 5 * 60 * 1000)
 }
 
+/**
+ * 为发起请求的会话获取可用凭据。等待锁期间若其他标签页已刷新，可直接复用新凭据。
+ * 返回 true 表示同一会话可以继续发请求，false 表示无法为原请求取得可用凭据。
+ * 刷新请求失败且无可复用凭据时，Promise 会拒绝。
+ */
 export function refreshSession({ expected, rejectedAccess, read, send, save, invalidate }) {
     return withSessionLock(async () => {
         // 等待期间，另一个标签可能已轮换或切换账号。只发送此刻读取的凭据。

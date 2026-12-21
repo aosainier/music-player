@@ -2,6 +2,7 @@ package com.example.firstspringboot.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.example.firstspringboot.entity.User;
+import com.example.firstspringboot.enums.UserRole;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Param;
@@ -13,5 +14,7 @@ public interface UserMapper extends BaseMapper<User> {
     @Select("SELECT * FROM `user` WHERE id = #{id} FOR UPDATE")
     User selectForSessionUpdate(@Param("id") Long id);
 
+    @Select("SELECT role FROM `user` WHERE id = #{id} AND status = 1")
+    UserRole selectActiveRole(@Param("id") Long id);
 
 }

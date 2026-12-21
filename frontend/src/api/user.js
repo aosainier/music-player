@@ -1,6 +1,6 @@
 import axios from 'axios'
 import request from './request'
-import { cacheUserProfile, restoreUserProfile } from '../utils/userProfile'
+import { cacheUserProfile, clearUserProfile, restoreUserProfile } from '../utils/userProfile'
 import {
     currentSession,
     refreshSession,
@@ -44,11 +44,21 @@ export function saveAuth(data) {
     if (id != null) localStorage.setItem('current_user_id', String(id))
     else localStorage.removeItem('current_user_id')
     if (String(id) !== String(previousUserId)) restoreUserProfile()
+    if (data.role) {
+        cacheUserProfile({
+            id,
+            username: data.username,
+            nickname: data.nickname,
+            avatar: data.avatar,
+            role: data.role
+        })
+    }
     syncCachedAuth(data, id)
 }
 export function clearAuth() {
     for (const key of ['token', 'refresh_token', 'token_expire_at', 'current_user_id'])
         localStorage.removeItem(key)
+    clearUserProfile()
 }
 
 function clearCachedSession(session) {

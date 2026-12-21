@@ -8,22 +8,34 @@ import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.SongService;
 import com.example.firstspringboot.vo.SongCoverVO;
 import org.springframework.stereotype.Service;
+import com.example.firstspringboot.common.SongVisibility;
 import com.example.firstspringboot.config.LyricProperties;
+import com.example.firstspringboot.config.MinioProperties;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.entity.SongLike;
+import com.example.firstspringboot.enums.SongAuditStatus;
+import com.example.firstspringboot.enums.SongPublishStatus;
 import com.example.firstspringboot.mapper.SongLikeMapper;
 import com.example.firstspringboot.mapper.SongMapper;
+import com.example.firstspringboot.service.StorageService;
 import com.example.firstspringboot.utils.Id3LyricParser;
 import com.example.firstspringboot.vo.SongLikeVO;
+import com.example.firstspringboot.vo.SongPlayUrlVO;
 import com.example.firstspringboot.vo.SongVO;
 import jakarta.annotation.Resource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -48,16 +60,26 @@ public class SongServiceImpl implements SongService {
     @Resource
     private LyricProperties props;
 
-    /** 全部歌曲，按 id 倒序（曲库小，不做分页） */
+    @Autowired(required = false)
+    private ObjectProvider<StorageService> storageServiceProvider;
+
+    @Autowired(required = false)
+    private MinioProperties minioProperties;
+
+    private Clock clock = Clock.systemUTC();
+
+    private static final int DEFAULT_PLAY_URL_EXPIRE_SECONDS = 900;
+
+    /** 全部已审核通过且上架的公共歌曲，按 id 倒序（曲库小，不做分页） */
     @Override
     public List<SongVO> list() {
         List<Song> songs = songMapper.selectList(
-                new LambdaQueryWrapper<Song>().orderByDesc(Song::getId)
+                publicSongsQuery().orderByDesc(Song::getId)
         );
         return songs.stream().map(SongVO::from).toList();
     }
 
-    /** 参数绑定查询本地曲库，限制返回数量，避免无界结果。 */
+    /** 参数绑定查询本地公开曲库（仅已过审且已上架），限制返回数量，避免无界结果。 */
     @Override
     public List<SongVO> search(String keyword) {
         if (keyword == null || keyword.isBlank()) return List.of();
@@ -65,32 +87,91 @@ public class SongServiceImpl implements SongService {
         if (term.length() > 100) throw new IllegalArgumentException("搜索内容最多100字");
         // 转义 LIKE 通配符，让 %/_ 按字面匹配（MySQL 默认以反斜杠为转义符）
         String literal = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return songMapper.selectList(new LambdaQueryWrapper<Song>()
+        return songMapper.selectList(publicSongsQuery()
                 .and(query -> query.like(Song::getName, literal).or().like(Song::getArtist, literal))
                 .orderByDesc(Song::getId).last("LIMIT 100"))
                 .stream().map(SongVO::from).toList();
     }
 
-    /** 单曲详情 */
+    /** 单曲详情：未过审或已下架作品仅对创作者本人和管理员可见。 */
     @Override
     public SongVO detail(Long id) {
         Song song = songMapper.selectById(id);
-        if (song == null) {
+        if (song == null || (!isPubliclyVisible(song) && !canViewUnpublished(song))) {
             throw new BusinessException("歌曲不存在");
         }
         return SongVO.from(song);
     }
 
-    /** 播放次数排行榜前 20（playCount 倒序，并列按 id 倒序稳定） */
+    /** 签发歌曲播放地址：仅对已审核通过且上架的公开歌曲签发；私有 MinIO 对象返回临时预签名 GET URL。 */
+    @Override
+    public SongPlayUrlVO getPlayUrl(Long id) {
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException("歌曲ID必须大于0");
+        }
+        Song song = songMapper.selectById(id);
+        if (song == null || !isPubliclyVisible(song)) {
+            throw new BusinessException("歌曲不存在或暂不可播放");
+        }
+        if (song.getUrl() == null || song.getUrl().isBlank()) {
+            throw new BusinessException("歌曲缺少音频地址");
+        }
+
+        String rawUrl = song.getUrl().trim();
+        if (rawUrl.startsWith(LyricAudioServiceImpl.MINIO_PREFIX)) {
+            String rest = rawUrl.substring(LyricAudioServiceImpl.MINIO_PREFIX.length());
+            int slash = rest.indexOf('/');
+            if (slash <= 0 || slash == rest.length() - 1) {
+                throw new BusinessException("歌曲音频地址无效");
+            }
+            String bucket = rest.substring(0, slash).trim();
+            String objectKey = rest.substring(slash + 1).trim();
+            if (bucket.isEmpty() || objectKey.isEmpty() || objectKey.contains("..") || objectKey.contains("\\")) {
+                throw new BusinessException("歌曲音频地址无效");
+            }
+            StorageService storage = storageServiceProvider == null ? null : storageServiceProvider.getIfAvailable();
+            if (storage == null) {
+                throw new BusinessException("音频存储服务暂不可用，请稍后重试");
+            }
+            int expireSeconds = minioProperties != null
+                    ? minioProperties.getPlayUrlExpireSeconds()
+                    : DEFAULT_PLAY_URL_EXPIRE_SECONDS;
+            String signedUrl = storage.presignAudioRead(bucket, objectKey, expireSeconds);
+            Instant expiresAt = Instant.now(clock).plusSeconds(expireSeconds);
+            return new SongPlayUrlVO(song.getId(), signedUrl, expiresAt, expireSeconds, true);
+        }
+
+        return new SongPlayUrlVO(song.getId(), rawUrl, null, null, false);
+    }
+
+    /** 播放次数排行榜前 20（仅公开歌曲，playCount 倒序，并列按 id 倒序稳定） */
     @Override
     public List<SongVO> ranking() {
         List<Song> songs = songMapper.selectList(
-                new LambdaQueryWrapper<Song>()
+                publicSongsQuery()
                         .orderByDesc(Song::getPlayCount)
                         .orderByDesc(Song::getId)
                         .last("LIMIT 20")
         );
         return songs.stream().map(SongVO::from).toList();
+    }
+
+    private LambdaQueryWrapper<Song> publicSongsQuery() {
+        return SongVisibility.publicQuery();
+    }
+
+    private boolean isPubliclyVisible(Song song) {
+        return SongVisibility.isPubliclyVisible(song);
+    }
+
+    private boolean canViewUnpublished(Song song) {
+        Long userId = LoginUserContext.getUserId();
+        if (userId != null && userId.equals(song.getCreatorId())) {
+            return true;
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 
     /** 喜欢状态与总数；未登录 liked 恒为 false，登录时按关系表判断 */
@@ -174,7 +255,7 @@ public class SongServiceImpl implements SongService {
         List<Long> ids = likes.stream().map(SongLike::getSongId).toList();
         Map<Long, Song> songs = songMapper.selectBatchIds(ids).stream()
                 .collect(Collectors.toMap(Song::getId, Function.identity()));
-        return ids.stream().map(songs::get).filter(Objects::nonNull).map(SongVO::from).toList();
+        return ids.stream().map(songs::get).filter(SongVisibility::isPubliclyVisible).map(SongVO::from).toList();
     }
 
     /**

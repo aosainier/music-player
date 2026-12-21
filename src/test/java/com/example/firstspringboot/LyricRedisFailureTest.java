@@ -81,17 +81,18 @@ class LyricRedisFailureTest {
     }
 
     @Test
-    void cacheHitReturnsContentAndOffsetWithoutReadingLyricTable() throws Exception {
+    void cacheHitReturnsContentAndOffsetWhenNoManualLyricExists() throws Exception {
         when(values.get(CACHE_KEY)).thenReturn(json.writeValueAsString(new LyricVO(1L, LRC, 1.5, "ready")));
         var result = service.getLyricBySongId(1L);
         assertEquals(LRC, result.getLrc());
         assertEquals(1.5, result.getLyricOffset());
-        verifyNoInteractions(mapper, jobMapper);
+        verify(mapper).selectById(1L);
+        verifyNoInteractions(jobMapper);
     }
 
     @Test
-    void outageFallsBackToPublishedDatabaseResult() {
-        when(mapper.selectById(1L)).thenReturn(lyric(LRC));
+    void outageFallsBackToPublishedSidecarResult() {
+        when(audioService.readSidecarLrc(any())).thenReturn(Optional.of(LRC));
         when(values.get(CACHE_KEY)).thenThrow(new RedisConnectionFailureException("offline"));
         assertEquals(LRC, service.getLyricBySongId(1L).getLrc());
         assertEquals(LRC, service.getLyricBySongId(1L).getLrc());
@@ -99,8 +100,8 @@ class LyricRedisFailureTest {
     }
 
     @Test
-    void cacheWriteFailureDoesNotDiscardDatabaseResult() {
-        when(mapper.selectById(1L)).thenReturn(lyric(LRC));
+    void cacheWriteFailureDoesNotDiscardSidecarResult() {
+        when(audioService.readSidecarLrc(any())).thenReturn(Optional.of(LRC));
         doThrow(new RedisConnectionFailureException("offline"))
                 .when(values).set(anyString(), anyString(), anyLong(), any(TimeUnit.class));
         assertEquals(LRC, service.getLyricBySongId(1L).getLrc());
@@ -108,9 +109,17 @@ class LyricRedisFailureTest {
 
     @Test
     void refreshSurvivesFailedInvalidation() {
-        when(mapper.selectById(1L)).thenReturn(lyric(LRC));
+        when(audioService.readSidecarLrc(any())).thenReturn(Optional.of(LRC));
         when(redis.delete(CACHE_KEY)).thenThrow(new RedisConnectionFailureException("offline"));
         assertEquals(LRC, service.refreshLyric(1L, false).getLrc());
+    }
+
+    @Test
+    void currentManualVersionIgnoresOlderAudioVersionCache() {
+        when(mapper.selectById(1L)).thenReturn(lyric(LRC));
+
+        assertEquals(LRC, service.getLyricBySongId(1L).getLrc());
+        verifyNoInteractions(values);
     }
 
     @Test
@@ -192,7 +201,7 @@ class LyricRedisFailureTest {
         generation.processNext();
 
         verify(jobMapper).finish(eq(42L), anyString(), anyLong(), eq("review"), eq(0L),
-                isNull(), eq(""));
+                isNull(), eq(""), isNull());
     }
 
     @Test
@@ -238,19 +247,19 @@ class LyricRedisFailureTest {
     }
 
     @Test
-    void unexpectedRedisErrorsAlsoFallBackToDatabaseAndAreLogged() {
+    void unexpectedRedisErrorsAlsoFallBackToSidecarAndAreLogged() {
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
         Logger cacheLogger = (Logger) LoggerFactory.getLogger(LyricCacheServiceImpl.class);
         logs.start();
         cacheLogger.addAppender(logs);
         try {
-            when(mapper.selectById(1L)).thenReturn(lyric(LRC));
+            when(audioService.readSidecarLrc(any())).thenReturn(Optional.of(LRC));
             when(values.get(CACHE_KEY)).thenThrow(new RedisSystemException("WRONGTYPE operation not permitted", null));
 
             assertEquals(LRC, service.getLyricBySongId(1L).getLrc());
             assertEquals(LRC, service.getLyricBySongId(1L).getLrc());
 
-            // 与连接故障同一降级策略：WRONGTYPE 等意外 Redis 错误不穿透接口，回源数据库；
+            // 与连接故障同一降级策略：WRONGTYPE 等意外 Redis 错误不穿透接口；
             // 进入冷却后冷却期内不再访问 Redis。
             verify(values, times(1)).get(CACHE_KEY);
             // 失败不静默：首个故障必须留下带完整异常类型的 WARN 日志，供运维发现键类型冲突等配置缺陷。

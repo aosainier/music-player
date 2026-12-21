@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "lyric")
 public class LyricProperties {
 
-    /** 后端本地音乐目录（相对项目根目录），歌曲 url 里的文件名会在此目录下查找 */
+    /** 本地音乐目录。相对路径以 JVM 启动时的工作目录为基准，按歌曲 URL 中的文件名查找音频。 */
     private String musicDir = "uploads/music";
 
     /** Redis 故障后暂停访问缓存的时间（秒）。 */
@@ -29,6 +29,9 @@ public class LyricProperties {
     @Data
     public static class Generation {
         private boolean enabled = true;
+        /** 队列为空时，两次数据库查询之间的最短间隔（毫秒）。 */
+        @Min(1)
+        private int idlePollDelayMs = 10_000;
         private String python = "python";
         private String script = "whisper/lyric_job.py";
         private String alignmentDir = "alignment-service";

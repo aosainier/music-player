@@ -42,6 +42,15 @@
                     <el-menu-item index="/main/listening-report"
                         ><el-icon><DataAnalysis /></el-icon><span>听歌报告</span></el-menu-item
                     >
+                    <el-menu-item index="/main/my-reports">
+                        <el-icon><Warning /></el-icon><span>我的举报</span>
+                    </el-menu-item>
+                </el-menu-item-group>
+                <el-menu-item-group v-if="roleMenuItems.length" title="创作与管理">
+                    <el-menu-item v-for="item in roleMenuItems" :key="item.path" :index="item.path"
+                        ><el-icon><component :is="iconMap[item.icon]" /></el-icon
+                        ><span>{{ item.label }}</span></el-menu-item
+                    >
                 </el-menu-item-group>
             </el-menu>
         </div>
@@ -57,7 +66,24 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { House, Headset, Collection, Trophy, Clock, DataAnalysis, Setting } from '@element-plus/icons-vue'
+import {
+    House,
+    Headset,
+    Collection,
+    Trophy,
+    Clock,
+    DataAnalysis,
+    Warning,
+    Setting,
+    EditPen,
+    Microphone,
+    Management
+} from '@element-plus/icons-vue'
+import { currentProfile } from '../utils/userProfile'
+import { getRoleMenuItems } from '../utils/roleAccess'
+
+const iconMap = { EditPen, Microphone, Management }
+const roleMenuItems = computed(() => getRoleMenuItems(currentProfile.value?.role))
 const route = useRoute()
 const activeMenu = computed(() => {
     if (route.path === '/main') return '/main/home'

@@ -12,5 +12,8 @@ public interface LyricGenerationService {
 
     SongLyricJob findOrEnqueue(Long songId, AudioVersion audio, String reference, boolean retryFailed);
 
+    /** 为创作者新入库的作品主动预入队一条异步 AI 歌词生成任务（不占用匿名 IP 限流额度）。 */
+    SongLyricJob enqueueForNewSong(Long songId);
+
     String trustedReference(SongLyric lyric);
 }

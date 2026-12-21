@@ -21,7 +21,7 @@
 
                 <!-- 左边封面 -->
                 <div class="cover-box">
-                    <img :src="song.cover || defaultCover" alt="歌曲封面">
+                    <img :src="song.cover || defaultCover" alt="歌曲封面" @error="handleCoverError">
                 </div>
 
                 <!-- 右边歌曲信息 -->
@@ -47,6 +47,14 @@
                     <button class="play-btn" @click="playSong">
                         ▶ 播放
                     </button>
+                    <el-button
+                        v-if="song.id"
+                        link
+                        class="report-button"
+                        @click="reportDialog?.open('SONG', song.id)"
+                    >
+                        举报歌曲
+                    </el-button>
 
                 </div>
 
@@ -70,22 +78,26 @@
 
         </div>
 
+        <ContentReportDialog ref="reportDialog" />
     </div>
 </template>
 
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { requestPlaySong } from '../utils/player'
 import { getSongById } from '../api/song'
 import { formatDuration } from '../utils/format'
 import defaultCover from '../assets/default.jpg'
+import { handleCoverError } from '../utils/cover'
+import ContentReportDialog from '../components/ContentReportDialog.vue'
 
 const router = useRouter()
 const route = useRoute()
 
 // 从接口获取歌曲
 const song = ref(null)
+const reportDialog = ref(null)
 
 onMounted(async () => {
     const songId = Number(route.params.id)
@@ -97,8 +109,7 @@ onMounted(async () => {
 /** 通知 PlayerBar 播放歌曲 */
 const playSong = () => {
     if (!song.value) return
-    window.dispatchEvent(new CustomEvent('play-song', { detail: { ...song.value, cover: song.value.cover || defaultCover } }))
-    ElMessage.success(`正在播放：${song.value.name}`)
+    requestPlaySong({ ...song.value, cover: song.value.cover || defaultCover })
 }
 
 // 返回上一页
@@ -169,6 +180,10 @@ const goBack = () => {
 }
 
 /* 播放按钮 */
+.report-button {
+    margin-left: 12px;
+}
+
 .play-btn {
     margin-top: 30px;
     padding: 10px 25px;

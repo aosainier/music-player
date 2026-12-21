@@ -2,6 +2,7 @@ package com.example.firstspringboot.controller;
 
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.SongRankService;
 import com.example.firstspringboot.service.SongRankService.Type;
@@ -37,6 +38,8 @@ class SongRankControllerTest {
     private SongRankService ranks;
     @MockitoBean
     private AuthSessionService authSessionService;
+    @MockitoBean
+    private UserMapper users;
 
     @Test
     void guestRequestUsesDefaultDayAndLimitAndSerializesEmptyList() throws Exception {

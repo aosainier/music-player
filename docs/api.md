@@ -11,6 +11,13 @@
 - `GET /user/info`、`PUT /user/profile` 需要登录。`POST /user/avatar` 接收 multipart 字段 `file`。`POST /user/change-password` 接收 `currentPassword`、`newPassword`。
 - 手机绑定为 `POST /user/phone-bind/send-code` 和 `POST /user/phone-bind/confirm`。邮箱绑定为 `POST /user/email-bind/request` 和 `POST /user/email-bind/confirm`。两者需要登录。
 - 密码找回依次调用 `POST /password-reset/send-code`、`POST /password-reset/verify`、`POST /password-reset/confirm`。最后一步提交 `resetToken`、`password`。
+- `PATCH /admin/users/{id}/access` 管理普通用户及创作者，需管理员权限。请求体传 `role: "USER"` 执行降权，或传 `enabled: false/true` 禁用或恢复账号。返回当前角色和启用状态。创作者升级仍走入驻审批。
+
+### 角色缓存配置
+
+`AUTH_ROLE_CACHE_ENABLED=true` 开启普通读请求的角色缓存，关闭时每次查询 MySQL。键为 `auth:role:{userId}`，`AUTH_ROLE_CACHE_TTL_SECONDS` 默认 30 秒。管理、创作者、文件管理和写请求实时查库。
+
+角色变更在账号行锁内写入 Redis 事务标记。提交后清除相同标记及旧值，回滚后删除本次标记。Redis 读写失败时普通读请求回源 MySQL，默认 Redis 连接超时 1 秒、命令超时 2 秒。启用缓存期间，若无法建立权限变更标记，变更事务会拒绝提交。所有部署实例需使用相同的缓存开关，账号角色和状态通过上述业务接口修改。
 
 ## 曲库、评论与歌词
 

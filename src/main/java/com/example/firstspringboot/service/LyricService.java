@@ -4,10 +4,15 @@ import com.example.firstspringboot.vo.LyricVO;
 
 public interface LyricService {
 
+    /**
+     * 查询指定歌曲的歌词和发布状态。缺少可发布歌词时，若生成已启用且满足入队条件，
+     * 本次查询可能提交后台任务。可用歌词和处理状态见 {@link LyricVO}。
+     */
     LyricVO getLyricBySongId(Long songId);
 
     /**
-     * 按歌名兜底：无数据库 id 的歌曲（如搜索页结果）按歌名/歌手匹配 song 表
+     * 为没有数据库 ID 的歌曲按歌名和可选歌手查询。仅在唯一匹配时读取该歌曲的歌词，
+     * 无匹配或有多条匹配时返回空歌词，歌曲 ID 为 {@code null}。
      */
     LyricVO getLyricByName(String name, String artist);
 

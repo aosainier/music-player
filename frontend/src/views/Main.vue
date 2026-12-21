@@ -31,14 +31,14 @@
         <PlayerBar v-show="hasPlayer" @open-lyric="openLyric" @open-comments="openComments" />
 
         <!-- 歌词页面 -->
-        <LyricPlayer :visible="showLyric" :song="currentSong" @close="closeLyric" />
+        <LyricPlayer :visible="showLyric" :song="activeSong" @close="closeLyric" />
     </div>
 </template>
 
 <script setup>
 import { ref, watch, computed, provide } from 'vue'
 import { player } from '../utils/player'
-const hasPlayer = computed(() => Boolean(player.song.url))
+const hasPlayer = computed(() => Boolean(player.song.id != null || player.song.url))
 import { useRoute } from 'vue-router'
 import LeftMenu from '../components/LeftMenu.vue'
 import Header from '../components/Header.vue'
@@ -58,6 +58,7 @@ watch(
 const showLyric = ref(false)
 const commentsVisible = ref(false)
 const currentSong = ref(null)
+const activeSong = computed(() => (player.song.id != null || player.song.url ? player.song : currentSong.value))
 
 const openLyric = (song) => {
     currentSong.value = song

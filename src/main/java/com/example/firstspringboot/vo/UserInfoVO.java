@@ -1,5 +1,6 @@
 package com.example.firstspringboot.vo;
 
+import com.example.firstspringboot.enums.UserRole;
 import lombok.Data;
 
 import java.time.LocalDate;
@@ -66,4 +67,9 @@ public class UserInfoVO {
      * 个人简介
      */
     private String signature;
+
+    /**
+     * 账号角色（USER / CREATOR / ADMIN）
+     */
+    private UserRole role;
 }

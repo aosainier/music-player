@@ -1,6 +1,7 @@
 package com.example.firstspringboot.service.impl;
 
 import com.example.firstspringboot.entity.User;
+import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.vo.LoginVO;
@@ -30,6 +31,7 @@ public class LoginVoBuilder {
         vo.setUsername(user.getUsername());
         vo.setNickname(user.getNickname());
         vo.setAvatar(user.getAvatar());
+        vo.setRole(user.getRole() != null ? user.getRole() : UserRole.USER);
         return vo;
     }
 }

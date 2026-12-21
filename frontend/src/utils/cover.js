@@ -1,4 +1,4 @@
-/** 占位封面使用 picsum 图片，加载失败时回退到本地花朵图片。 */
+/** 占位封面使用 picsum 图片，加载失败时回退到本地自制默认封面。 */
 export const COVER_FALLBACK = '/cover/default.jpg'
 
 let n = 0

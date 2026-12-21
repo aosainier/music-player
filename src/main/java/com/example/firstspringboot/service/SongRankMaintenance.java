@@ -41,7 +41,11 @@ public class SongRankMaintenance {
             for i = 2, #ARGV, 2 do
                 redis.call('ZADD', target, ARGV[i], ARGV[i + 1])
             end
-            return redis.call('EXPIRE', target, ARGV[1])
+            if redis.call('EXPIRE', target, ARGV[1]) == 1 then
+                redis.call('SET', target .. ':updated-at', redis.call('TIME')[1], 'EX', ARGV[1])
+                return 1
+            end
+            return 0
             """, Long.class);
 
     private static final RedisScript<Long> REBUILD_CURRENT_PERIOD = RedisScript.of("""
@@ -130,14 +134,35 @@ public class SongRankMaintenance {
     }
 
     boolean rebuildDaily(LocalDate day) {
+        return restoreDaily(day) == DailyRestoreResult.SUCCESS;
+    }
+
+    public DailyRestoreResult restoreClosedDay(LocalDate day) {
+        if (!day.isBefore(LocalDate.now(SongPlayRecorded.ZONE))) {
+            throw new IllegalArgumentException("仅支持恢复已结束日期的榜单");
+        }
+        // 确保补齐停机期间尚未汇总的有效播放，由 SQL 幂等覆盖当日汇总。
+        statsMapper.summarize(day, day.plusDays(1));
+        return restoreDaily(day);
+    }
+
+    private DailyRestoreResult restoreDaily(LocalDate day) {
         String key = SongRankService.key(Type.DAY, day);
         if (exists(key)) {
-            return false;
+            return DailyRestoreResult.ALREADY_PRESENT;
         }
         List<RankPlayCount> rows = statsMapper.sumPeriod(day, day.plusDays(1));
-        return !rows.isEmpty() && Long.valueOf(1).equals(redisTemplate.execute(REBUILD_MISSING,
-                List.of(key), scoreArguments(DAY_TTL, rows)));
+        if (rows.isEmpty()) {
+            return DailyRestoreResult.EMPTY;
+        }
+        if (Long.valueOf(1).equals(redisTemplate.execute(REBUILD_MISSING, List.of(key),
+                scoreArguments(DAY_TTL, rows)))) {
+            return DailyRestoreResult.SUCCESS;
+        }
+        return DailyRestoreResult.ALREADY_PRESENT;
     }
+
+    public enum DailyRestoreResult { SUCCESS, EMPTY, ALREADY_PRESENT }
 
     void restoreRecentRanks(LocalDate today) {
         for (int offset = 1; offset <= DAY_TTL.toDays(); offset++) {

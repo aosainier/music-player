@@ -1,6 +1,7 @@
 package com.example.firstspringboot.service.impl;
 
 import com.example.firstspringboot.entity.User;
+import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.vo.UserInfoVO;
 import org.springframework.stereotype.Component;
 
@@ -33,6 +34,7 @@ public class UserInfoAssembler {
         vo.setProvince(user.getProvince());
         vo.setCity(user.getCity());
         vo.setSignature(user.getSignature());
+        vo.setRole(user.getRole() != null ? user.getRole() : UserRole.USER);
         return vo;
     }
 

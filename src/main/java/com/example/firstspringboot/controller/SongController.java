@@ -5,6 +5,7 @@ import com.example.firstspringboot.dto.SongLikeDTO;
 import com.example.firstspringboot.service.SongService;
 import com.example.firstspringboot.vo.SongCoverVO;
 import com.example.firstspringboot.vo.SongLikeVO;
+import com.example.firstspringboot.vo.SongPlayUrlVO;
 import com.example.firstspringboot.vo.SongVO;
 import jakarta.annotation.Resource;
 import org.springframework.http.HttpHeaders;
@@ -42,6 +43,12 @@ public class SongController {
     @GetMapping("/{id}")
     public Result<SongVO> detail(@PathVariable("id") Long id) {
         return Result.success(songService.detail(id));
+    }
+
+    /** 获取歌曲可播放地址（公开曲库仅对已审核且上架歌曲签发；私有 MinIO 对象返回 15 分钟预签名 GET URL）。 */
+    @GetMapping("/{id}/play-url")
+    public Result<SongPlayUrlVO> playUrl(@PathVariable("id") Long id) {
+        return Result.success(songService.getPlayUrl(id));
     }
 
     /** 兼容只上报播放开始的旧客户端。有效播放统一由 PlayController 接收。 */

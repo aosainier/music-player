@@ -118,6 +118,20 @@ class SongRankMaintenanceTest {
     }
 
     @Test
+    void manualRestoreSummarizesClosedDayAndPreservesExistingDayRanking() {
+        LocalDate day = TODAY.minusDays(1);
+        when(redis.hasKey(YESTERDAY_KEY)).thenReturn(true);
+
+        assertThat(service().restoreClosedDay(day)).isEqualTo(SongRankMaintenance.DailyRestoreResult.ALREADY_PRESENT);
+        InOrder order = inOrder(stats, redis);
+        order.verify(stats).summarize(day, TODAY);
+        order.verify(redis).hasKey(YESTERDAY_KEY);
+        verifyNoMoreInteractions(stats, redis);
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> service().restoreClosedDay(LocalDate.now(SongPlayRecorded.ZONE)));
+    }
+
+    @Test
     void recoveryRepairsARecreatedIsoWeekAndFillsMissingMonthWithClosedAndLiveCounts() {
         LocalDate recoveryDay = LocalDate.of(2021, 1, 3);
         String currentDay = "rank:song:day:20210103";

@@ -13,8 +13,9 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
 
-        // 映射头像上传目录
-        registry.addResourceHandler("/uploads/**")
-                .addResourceLocations("file:uploads/");
+        registry.addResourceHandler("/uploads/avatar/**")
+                .addResourceLocations("file:uploads/avatar/");
+        registry.addResourceHandler("/uploads/cover/**")
+                .addResourceLocations("file:uploads/cover/");
     }
 }

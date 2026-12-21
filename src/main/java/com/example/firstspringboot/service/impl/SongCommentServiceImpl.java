@@ -24,7 +24,7 @@ import java.util.List;
 public class SongCommentServiceImpl implements SongCommentService {
     private static final int PAGE_SIZE = 20;
     private static final int MAX_CONTENT_LENGTH = 1000;
-    private static final String DELETED_CONTENT = "[该评论已删除]";
+    public static final String DELETED_CONTENT = "[该评论已删除]";
 
     @Resource
     private SongCommentMapper commentMapper;

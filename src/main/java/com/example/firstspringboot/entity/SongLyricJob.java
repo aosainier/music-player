@@ -11,4 +11,5 @@ public class SongLyricJob {
     private int attempts;
     private String referenceText;
     private String lrcContent;
+    private String failureReason;
 }

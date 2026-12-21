@@ -1,5 +1,6 @@
 package com.example.firstspringboot.vo;
 
+import com.example.firstspringboot.enums.UserRole;
 import lombok.Data;
 
 @Data
@@ -34,4 +35,9 @@ public class LoginVO {
      * 头像
      */
     private String avatar;
+
+    /**
+     * 账号角色（USER / CREATOR / ADMIN）
+     */
+    private UserRole role;
 }

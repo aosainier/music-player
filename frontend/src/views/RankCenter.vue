@@ -39,7 +39,7 @@
                                     <button
                                         class="rank-row rank-song"
                                         type="button"
-                                        :disabled="!song.url"
+                                        :disabled="song.id == null && !song.url"
                                         :aria-label="songLabel(song, index)"
                                         @click="requestPlaySong(song, songs)"
                                     >
@@ -68,7 +68,7 @@
                                             </span>
                                         </span>
                                         <span class="song-score">{{ formatHeat(song) }}</span>
-                                        <span v-if="song.url" class="play-icon" aria-hidden="true">
+                                        <span v-if="song.id != null || song.url" class="play-icon" aria-hidden="true">
                                             <el-icon><VideoPlay /></el-icon>
                                         </span>
                                     </button>
@@ -107,7 +107,7 @@ let pendingRequest
 const formatHeat = (song) => heatFormatter.format(song.heat ?? song.playCount ?? 0)
 
 const songLabel = (song, index) => {
-    const action = song.url ? '播放' : '暂无音源'
+    const action = song.id != null || song.url ? '播放' : '暂无音源'
     return `${action}，第 ${index + 1} 名，${song.name || '未知歌曲'}，${song.artist || '未知歌手'}，热度 ${formatHeat(song)}`
 }
 

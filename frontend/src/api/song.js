@@ -15,6 +15,11 @@ export function getSongById(id) {
     return request.get(`/songs/${id}`).then((res) => withCover(unwrapResponse(res) ?? null))
 }
 
+/** 获取歌曲可播放地址（支持私有 MinIO 临时预签名 URL 与本地静态路径） */
+export function getSongPlayUrl(id, { signal } = {}) {
+    return request.get(`/songs/${id}/play-url`, { signal }).then(unwrapResponse)
+}
+
 /** 播放上报（fire-and-forget，失败不打扰用户） */
 export function reportPlay(report, expectedSession = currentSession()) {
     if (!sameAuthContext(expectedSession, currentSession())) return

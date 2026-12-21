@@ -2,6 +2,7 @@ package com.example.firstspringboot.service.impl;
 
 import com.example.firstspringboot.exception.BusinessException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.firstspringboot.common.SongVisibility;
 import com.example.firstspringboot.service.PlaylistService;
 import org.springframework.stereotype.Service;
 import com.example.firstspringboot.entity.Playlist;
@@ -48,9 +49,14 @@ public class PlaylistServiceImpl implements PlaylistService {
             vo.setName(p.getName());
             vo.setCover(p.getCover());
             vo.setDescription(p.getDescription());
-            vo.setSongCount(playlistSongMapper.selectCount(
-                    new LambdaQueryWrapper<PlaylistSong>().eq(PlaylistSong::getPlaylistId, p.getId())
-            ));
+            List<Long> songIds = playlistSongMapper.selectList(
+                    new LambdaQueryWrapper<PlaylistSong>()
+                            .select(PlaylistSong::getSongId)
+                            .eq(PlaylistSong::getPlaylistId, p.getId())
+            ).stream().map(PlaylistSong::getSongId).toList();
+            long visibleCount = songIds.isEmpty() ? 0L
+                    : songMapper.selectCount(SongVisibility.publicQuery().in(Song::getId, songIds));
+            vo.setSongCount(visibleCount);
             return vo;
         }).toList();
         return vos;
@@ -80,7 +86,7 @@ public class PlaylistServiceImpl implements PlaylistService {
         vo.setName(playlist.getName());
         vo.setCover(playlist.getCover());
         vo.setDescription(playlist.getDescription());
-        vo.setSongs(songIds.stream().map(songMap::get).filter(Objects::nonNull).map(SongVO::from).toList());
+        vo.setSongs(songIds.stream().map(songMap::get).filter(SongVisibility::isPubliclyVisible).map(SongVO::from).toList());
         return vo;
     }
 }

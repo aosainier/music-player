@@ -1,12 +1,15 @@
 /** LRC 解析、当前歌词定位和后端获取。 */
 import { getLyricBySongId, getLyricByName } from '../api/lyric'
 
-/** 解析 LRC 为 [{start, end, text}]，最后一行结束时间为 Infinity。 */
+/**
+ * 解析行首带一到三位分钟的 LRC 时间戳。
+ * 返回按时间排序的 {start, end, text} 数组，时间单位为秒，末行 end 为 Infinity。
+ */
 export function parseLrc(lrcText) {
     if (!lrcText || typeof lrcText !== 'string') return []
     const out = []
     for (const line of lrcText.split(/\r?\n/)) {
-        const m = line.trim().match(/^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\](.*)$/)
+        const m = line.trim().match(/^\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?\](.*)$/)
         if (!m) continue
         const text = m[4].trim()
         if (!text) continue

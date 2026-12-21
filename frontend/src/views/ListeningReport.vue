@@ -56,6 +56,8 @@
                                 v-for="(song, index) in topSongs"
                                 :key="song.songId"
                                 class="song-row top-row"
+                                :class="{ playable: Boolean(song.songId && song.name) }"
+                                @click="playReportSong(song, topSongs)"
                             >
                                 <span class="song-rank">{{ index + 1 }}</span>
                                 <img
@@ -97,6 +99,8 @@
                                     v-for="song in historyItems"
                                     :key="song.id"
                                     class="song-row history-row"
+                                    :class="{ playable: Boolean(song.songId && song.name) }"
+                                    @click="playReportSong(song, historyItems)"
                                 >
                                     <img
                                         class="song-cover"
@@ -142,6 +146,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Headset, User, VideoPlay } from '@element-plus/icons-vue'
 import { getListeningReport, getPlayHistory } from '../api/listening'
 import { COVER_FALLBACK, handleCoverError } from '../utils/cover'
+import { requestPlaySong } from '../utils/player'
 
 const numberFormat = new Intl.NumberFormat('zh-CN')
 const activeTab = ref('favorites')
@@ -228,6 +233,21 @@ function songCover(song) {
 
 function playTimeLabel(value) {
     return value ? value.replace('T', ' ').slice(0, 16) : '—'
+}
+
+function toPlayableTrack(song) {
+    return {
+        id: song.songId,
+        name: song.name,
+        artist: song.artist || '未知歌手',
+        cover: songCover(song)
+    }
+}
+
+function playReportSong(song, list) {
+    if (!song?.songId || !song?.name) return
+    const queue = list.filter((item) => item?.songId && item?.name).map(toPlayableTrack)
+    requestPlaySong(toPlayableTrack(song), queue)
 }
 </script>
 
@@ -318,6 +338,15 @@ h1 {
     list-style: none;
     margin: 0;
     padding: 0;
+}
+
+.song-row.playable {
+    cursor: pointer;
+    border-radius: 8px;
+}
+
+.song-row.playable:hover {
+    background: #fff5f7;
 }
 
 .song-row {

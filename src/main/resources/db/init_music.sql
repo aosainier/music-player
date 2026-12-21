@@ -1,6 +1,6 @@
 -- =====================================================================
 -- music 库全量初始化脚本（全新建库用：新机器/部署）
--- 对已有库可重跑：已存在的表跳过建表，按需补建播放日期索引，测试数据仅在缺失时插入
+-- 已有库应先按版本运行 migrations，再按需重跑本脚本。测试数据仅在缺失时插入。
 -- =====================================================================
 
 -- 1. 建库（不存在才建，不删库）
@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS user (
     city VARCHAR(50) DEFAULT NULL COMMENT '城市',
     signature VARCHAR(200) DEFAULT NULL COMMENT '个人简介',
     status TINYINT DEFAULT 1 COMMENT '状态：1正常，0禁用',
+    `role` ENUM('USER', 'CREATOR', 'ADMIN') NOT NULL DEFAULT 'USER' COMMENT '账号角色',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
@@ -39,17 +40,65 @@ CREATE TABLE IF NOT EXISTS song (
     name VARCHAR(200) NOT NULL COMMENT '歌名',
     artist VARCHAR(100) DEFAULT '未知歌手' COMMENT '歌手',
     album VARCHAR(200) DEFAULT '未知专辑' COMMENT '专辑',
+    genre VARCHAR(64) DEFAULT NULL COMMENT '曲风',
     cover VARCHAR(500) DEFAULT NULL COMMENT '封面地址',
     url VARCHAR(500) NOT NULL COMMENT '音频地址（统一 /uploads/music/{文件名}）',
     duration INT DEFAULT NULL COMMENT '时长（秒），空则前端显示 --',
     play_count BIGINT NOT NULL DEFAULT 0 COMMENT '播放次数，排行榜数据源',
     like_count BIGINT NOT NULL DEFAULT 0 COMMENT '喜欢次数，冗余自 song_like',
+    creator_id BIGINT DEFAULT NULL COMMENT '创作者用户ID',
+    audit_status ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'PENDING' COMMENT '审核状态',
+    publish_status ENUM('ONLINE', 'OFFLINE') NOT NULL DEFAULT 'OFFLINE' COMMENT '上下架状态',
+    moderation_status ENUM('NORMAL', 'BANNED') NOT NULL DEFAULT 'NORMAL' COMMENT '合规封禁状态',
+    audit_remark VARCHAR(1000) DEFAULT NULL COMMENT '审核备注或驳回原因',
+    ban_reason VARCHAR(1000) DEFAULT NULL COMMENT '违规封禁原因',
+    banned_at DATETIME DEFAULT NULL COMMENT '违规封禁时间',
+    banned_by BIGINT DEFAULT NULL COMMENT '执行封禁的管理员ID',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP
-        ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+        ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    KEY idx_song_creator_audit_created (creator_id, audit_status, create_time, id),
+    KEY idx_song_audit_publish_created (audit_status, publish_status, create_time, id),
+    KEY idx_song_public_visibility (audit_status, publish_status, moderation_status, create_time, id),
+    KEY idx_song_moderation_banned (moderation_status, banned_at, id)
 ) ENGINE=InnoDB
 DEFAULT CHARSET=utf8mb4
 COMMENT='歌曲表';
+
+-- 保留审核和举报历史。用户和举报目标的引用由业务层校验。
+CREATE TABLE IF NOT EXISTS creator_application (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    user_id BIGINT NOT NULL COMMENT '申请用户ID',
+    artist_name VARCHAR(100) NOT NULL COMMENT '艺名',
+    bio TEXT COMMENT '简介',
+    portfolio_url VARCHAR(1024) DEFAULT NULL COMMENT '作品集链接或证明',
+    status ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
+    reviewer_id BIGINT DEFAULT NULL COMMENT '审核人用户ID',
+    review_remark VARCHAR(1000) DEFAULT NULL COMMENT '审核备注',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_creator_application_user_created (user_id, created_at, id),
+    KEY idx_creator_application_status_created (status, created_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='创作者入驻申请';
+
+CREATE TABLE IF NOT EXISTS content_report (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    reporter_id BIGINT NOT NULL COMMENT '举报人用户ID',
+    target_type ENUM('SONG', 'COMMENT', 'LYRIC') NOT NULL COMMENT '举报目标类型',
+    target_id BIGINT NOT NULL COMMENT '举报目标ID',
+    reason VARCHAR(1000) NOT NULL COMMENT '举报原因',
+    target_evidence TEXT DEFAULT NULL COMMENT '提交举报时保存的内容证据',
+    status ENUM('PENDING', 'RESOLVED', 'DISMISSED') NOT NULL DEFAULT 'PENDING',
+    handler_id BIGINT DEFAULT NULL COMMENT '处理人用户ID',
+    handle_remark VARCHAR(1000) DEFAULT NULL COMMENT '处理备注',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_content_report_reporter_created (reporter_id, created_at, id),
+    KEY idx_content_report_target_created (target_type, target_id, created_at, id),
+    KEY idx_content_report_status_created (status, created_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户举报记录';
 
 -- 4. 歌词表（lyric_offset/raw_content/align_status 已内联）
 CREATE TABLE IF NOT EXISTS song_lyric (
@@ -77,6 +126,7 @@ CREATE TABLE IF NOT EXISTS song_lyric_job (
     execution_token CHAR(36),
     reference_text MEDIUMTEXT,
     lrc_content MEDIUMTEXT,
+    failure_reason VARCHAR(32) DEFAULT NULL,
     UNIQUE KEY uk_lyric_job_version (song_id, audio_version),
     KEY idx_lyric_job_dispatch (status, available_at, lease_until),
     CONSTRAINT fk_lyric_job_song FOREIGN KEY (song_id) REFERENCES song(id) ON DELETE CASCADE
@@ -159,6 +209,13 @@ CREATE TABLE IF NOT EXISTS song_play_daily_stats (
     UNIQUE KEY uk_song_play_daily_stats_date_song (stat_date, song_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='歌曲每日有效播放汇总';
 
+CREATE TABLE IF NOT EXISTS rank_daily_rebuild (
+    stat_date DATE PRIMARY KEY,
+    updated_at BIGINT DEFAULT NULL,
+    attempted_at BIGINT NOT NULL,
+    status VARCHAR(20) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='日榜手工恢复状态';
+
 -- 兼容已有播放事件表。CREATE TABLE IF NOT EXISTS 不会补齐索引。
 SET @song_play_event_index_sql = IF(
     EXISTS (
@@ -178,8 +235,8 @@ DEALLOCATE PREPARE song_play_event_index_stmt;
 
 -- 7/8. 测试歌曲 + 自创测试歌词（不存在才插入，绝不动现有歌曲；
 --      不内置任何账号，演示账号请通过注册接口创建）
-INSERT INTO song (id, name, artist, album, url)
-SELECT 1, '测试歌曲', '测试歌手', '测试专辑', '/uploads/music/test.mp3'
+INSERT INTO song (id, name, artist, album, url, audit_status, publish_status)
+SELECT 1, '测试歌曲', '测试歌手', '测试专辑', '/uploads/music/test.mp3', 'APPROVED', 'ONLINE'
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM song WHERE id = 1);
 
@@ -206,3 +263,76 @@ CREATE TABLE IF NOT EXISTS user_session (
     access_expires_at BIGINT NOT NULL,
     refresh_expires_at BIGINT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='持久化认证会话';
+
+-- 统一文件上传归属记录
+CREATE TABLE IF NOT EXISTS file_upload_record (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    uploader_id BIGINT NOT NULL COMMENT '上传用户ID',
+    bucket VARCHAR(128) NOT NULL COMMENT '对象存储桶名',
+    object_key VARCHAR(512) NOT NULL COMMENT '临时上传对象键或图片对象键',
+    final_object_key VARCHAR(512) DEFAULT NULL COMMENT '关联后隔离固化的正式对象键',
+    file_type ENUM('AUDIO', 'COVER', 'AVATAR') NOT NULL COMMENT '文件类型',
+    content_type VARCHAR(100) NOT NULL COMMENT '规范化MIME类型',
+    declared_size BIGINT NOT NULL COMMENT '客户端申报大小（字节）',
+    actual_size BIGINT DEFAULT NULL COMMENT '服务端statObject实测大小（字节）',
+    object_etag VARCHAR(128) DEFAULT NULL COMMENT '对象ETag/版本摘要',
+    status ENUM('UPLOADING', 'VERIFIED', 'BOUND', 'EXPIRED', 'CLEANED') NOT NULL DEFAULT 'UPLOADING' COMMENT '流转状态',
+    bound_target_id BIGINT DEFAULT NULL COMMENT '关联业务目标ID（歌曲ID或用户ID）',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME NOT NULL COMMENT '临时未关联对象过期时间',
+    temp_cleaned_at DATETIME DEFAULT NULL COMMENT '临时对象已清理时间',
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_file_upload_bucket_key (bucket, object_key),
+    KEY idx_file_upload_uploader_status (uploader_id, status, created_at),
+    KEY idx_file_upload_cleanup (status, expires_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='统一文件上传归属记录';
+
+-- 内容审核与风控操作审计日志
+CREATE TABLE IF NOT EXISTS audit_log (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    operator_id BIGINT NOT NULL COMMENT '操作人用户ID',
+    operator_role VARCHAR(32) NOT NULL COMMENT '操作人角色',
+    target_type ENUM('SONG', 'CONTENT_REPORT', 'CREATOR_APPLICATION', 'LYRIC') NOT NULL COMMENT '操作对象类型',
+    target_id BIGINT NOT NULL COMMENT '操作对象ID',
+    action VARCHAR(64) NOT NULL COMMENT '操作动作',
+    before_state VARCHAR(500) DEFAULT NULL COMMENT '变更前状态快照',
+    after_state VARCHAR(500) DEFAULT NULL COMMENT '变更后状态快照',
+    reason VARCHAR(1000) DEFAULT NULL COMMENT '操作原因或备注',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+    PRIMARY KEY (id),
+    KEY idx_audit_log_target_created (target_type, target_id, created_at, id),
+    KEY idx_audit_log_operator_created (operator_id, created_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='内容审核与风控操作审计日志';
+
+-- 歌词版本与单行纠错记录。
+CREATE TABLE IF NOT EXISTS lyric_version (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    song_id BIGINT NOT NULL,
+    editor_id BIGINT NOT NULL,
+    action ENUM('BASELINE','EDIT','CORRECTION','ROLLBACK','REVIEW') NOT NULL,
+    lrc_content MEDIUMTEXT NOT NULL,
+    lyric_offset DOUBLE NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_lyric_version_song (song_id, id),
+    CONSTRAINT fk_lyric_version_song FOREIGN KEY (song_id) REFERENCES song(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS lyric_correction (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    song_id BIGINT NOT NULL,
+    reporter_id BIGINT NOT NULL,
+    timestamp_ms BIGINT NOT NULL,
+    original_text VARCHAR(1000) NOT NULL,
+    suggested_text VARCHAR(1000) NOT NULL,
+    base_revision CHAR(64) NOT NULL,
+    status ENUM('PENDING','APPLIED','DISMISSED') NOT NULL DEFAULT 'PENDING',
+    reviewed_by BIGINT DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at DATETIME DEFAULT NULL,
+    PRIMARY KEY (id),
+    KEY idx_lyric_correction_song (song_id, status, id),
+    KEY idx_lyric_correction_reporter (reporter_id, song_id, status, timestamp_ms),
+    CONSTRAINT fk_lyric_correction_song FOREIGN KEY (song_id) REFERENCES song(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
