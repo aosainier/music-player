@@ -61,4 +61,9 @@ venv/
 # Local-only documents and tool config not part of the open-source release
 /docs/superpowers/
 /docs/resume-notes.md
+/个人项目深度拓展与业务落地清单（2个月冲刺版）.md
+/docs/module2-e2e-acceptance.md
+/docs/module2-evidence/
+/tools/e2e-module2.ps1
+/tools/verify-2.3-upload-migration.ps1
 .zcodeignore

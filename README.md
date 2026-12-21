@@ -1,58 +1,236 @@
-# 个人音乐播放器
+<div align="center">
 
-用自己的音频搭建个人曲库，支持搜索、歌单、播放队列、排行榜和评论。播放时可以查看同步歌词，也可以从某句歌词跳到对应的进度。缺少可用歌词时，可启用后台任务生成时间轴，经校验后发布。
+# music-player
 
-[本地体验](#本地体验) · [核心实现](#核心实现) · [系统架构](docs/architecture.md) · [验证记录](docs/deployment.md#发布前验证清单)
+**基于 Spring Boot 3 + Vue 3 的多角色音乐平台与 AI 同步歌词调度系统**
 
-**技术栈** · Java 17 · Spring Boot 3.4.5 · MySQL · Redis · Vue 3 · Python · FFmpeg · faster-whisper
+![Java 17](https://img.shields.io/badge/Java-17-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
+![Spring Boot 3.4.5](https://img.shields.io/badge/Spring%20Boot-3.4.5-6DB33F?style=flat-square&logo=springboot&logoColor=white)
+![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)
+![MySQL 8](https://img.shields.io/badge/MySQL-8.0-4479A1?style=flat-square&logo=mysql&logoColor=white)
+![Redis 7](https://img.shields.io/badge/Redis-7-DC382D?style=flat-square&logo=redis&logoColor=white)
+![MinIO](https://img.shields.io/badge/MinIO-Object%20Storage-C72E49?style=flat-square&logo=minio&logoColor=white)
+![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey?style=flat-square)
 
-![测试歌曲播放与同步歌词界面，左侧黑胶展示自制默认封面，右侧按时间轴高亮当前歌词，底部显示播放进度](docs/screenshot-player.png)
+[界面演示](#界面演示) · [核心亮点](#核心亮点) · [系统架构](#系统架构) · [性能压测](#性能压测) · [快速启动](#快速启动)
 
-## 核心实现
+</div>
 
-| 场景 | 实现 |
+---
+
+## 界面演示
+
+![播放器与同步歌词界面](docs/screenshot-player.png)
+
+![创作者上传审核与管理员风控闭环演示](docs/multi-role-demo.gif)
+
+---
+
+## 核心亮点
+
+| 模块 | 工程实现 |
 | --- | --- |
-| 歌词任务超时后被接管，旧任务迟到 | Java 按歌曲和音频版本创建任务，通过 MySQL 条件更新抢占租约。落库前检查音频版本，写回时要求执行令牌仍有效且租约未过期。Python Worker 调用 FFmpeg 与 faster-whisper 生成候选 LRC，结果通过参考文本和时间轴校验后才可发布。人工校对后的 LRC 可用[发布工具](tools/PublishManualLyric.java)生成入库 SQL。见[任务抢占](src/main/java/com/example/firstspringboot/mapper/SongLyricJobMapper.java)、[生成流程](src/main/java/com/example/firstspringboot/service/impl/LyricGenerationServiceImpl.java)和[发布逻辑](src/main/java/com/example/firstspringboot/service/impl/LyricServiceImpl.java)。 |
-| 多个标签同时刷新，或刷新时切换账号 | 浏览器通过 Web Locks 串行处理同源标签的刷新。等待结束后重新读取共享会话，写回时再核对账号与凭据，避免迟到响应恢复旧会话。后端在数据库事务内轮换令牌。见[前端刷新协调](frontend/src/api/sessionRefresh.js)、[后端会话实现](src/main/java/com/example/firstspringboot/service/impl/AuthSessionServiceImpl.java)和[回归步骤](docs/auth-verification.md)。 |
-| 拖动进度时快速定位歌词 | 前端将 LRC 解析为按时间排序的行，按播放时间和歌词偏移量用二分查找定位当前句，支持滚动浏览和按句跳转。见[LRC 解析和定位](frontend/src/utils/lyrics.js)与[歌词界面](frontend/src/components/LyricPlayer.vue)。 |
+| **AI 同步歌词异步调度** | 基于歌曲与音频版本创建任务，MySQL 条件更新抢占租约并校验 Execution Token，防止超时旧结果覆盖；Python Worker 调用 FFmpeg 与 `faster-whisper` 生成候选 LRC，通过校验或管理员人工复核后发布。 |
+| **多标签安全会话** | 前端基于 Web Locks API 串行协调同源多标签 Token 刷新，写回前核对账号与代际；后端在数据库行锁事务内轮换 Access/Refresh Token，保留 30s 宽限期防并发误杀与旧代重放。 |
+| **有效播放与 Redis 多维榜单** | 按有效播放规则（≥30s 或短音频 ≥50%）结合 `event_id` 幂等与 5 分钟防刷去重；事务提交后异步更新 Redis ZSet 日/周/月/飙升榜，支持每日汇总与历史日榜手工重建。 |
+| **MinIO 预签名直传与存储隔离** | 大音频经预签名 PUT 直传私有桶，服务端以 `statObject`、文件头魔数与 `jaudiotagger` 校验完整性；提交时按归属与 ETag 条件复制至隔离前缀 `songs/`，播放统一签发 15 分钟预签名 GET URL。 |
+| **多角色权限与风控审计闭环** | 支持 `USER` / `CREATOR` / `ADMIN` 动态路由与 RBAC 鉴权；将审核（`audit_status`）、作者主动上下架（`publish_status`）与违规封禁（`moderation_status`）解耦，封禁/解封与审核变更同事务落库 `audit_log`。 |
 
-## 本地体验
+---
 
-基础播放和静态歌词需要 JDK 17、MySQL、Redis、Node.js `^22.18.0 || >=24.12.0`，以及一段你有权使用的 MP3。
+## 系统架构
 
-1. 启动 MySQL 和 Redis，按[开发环境](docs/development.md#初始化并启动后端)初始化数据库，并将 `.env.example` 复制为 `.env` 后填写数据库、Redis 和 JWT 配置。
-2. 从仓库根目录启动后端。以下命令以 Windows PowerShell 为例，关闭自动歌词生成后可直接体验静态歌词。
+```mermaid
+flowchart LR
+  Browser["Vue 3 播放器"] -->|"/api 和 /uploads"| Gateway["Vite 代理 / Nginx"]
+  Browser -->|"预签名 PUT/GET"| MinIO[("MinIO 对象存储")]
+  Gateway --> Spring["Spring Boot"]
+  Spring --> MySQL[("MySQL")]
+  Spring --> Redis[("Redis")]
+  Spring --> MinIO
+  Spring --> Uploads["历史本地 uploads"]
+  Spring -->|"子进程与 JSON"| Worker["whisper/lyric_job.py"]
+  Worker --> Core["alignment-service/align.py"]
+  Core --> Media["FFmpeg / faster-whisper"]
+```
+
+Controller 负责参数校验，Service 划分业务与事务边界，MySQL 持久化曲库、会话、上传记录、审计日志与歌词任务，Redis 提供热点缓存、验证码、限流、防刷去重与 ZSet 榜单，MinIO 将公开读桶（封面/头像）与私有音频桶物理隔离。
+
+<details>
+<summary>展开核心业务时序图（上传审核播放 / 举报封禁恢复）</summary>
+
+### 创作者上传、审核与播放链路
+
+```mermaid
+sequenceDiagram
+  actor Creator as 创作者
+  actor Admin as 管理员
+  actor User as 普通用户
+  participant API as Spring Boot API
+  participant MinIO as MinIO
+  participant DB as MySQL
+  participant Redis as Redis
+  participant Worker as Python Lyric Worker
+
+  Creator->>API: POST /file/presign-audio
+  API->>DB: 写入 file_upload_record(UPLOADING, tmp/...)
+  API-->>Creator: 返回预签名 PUT URL
+  Creator->>MinIO: 直传音频（不携带 Authorization）
+  Creator->>API: POST /file/verify-audio
+  API->>MinIO: statObject + 文件头魔数 + jaudiotagger 校验
+  API->>DB: 更新为 VERIFIED 并固化 ETag
+  Creator->>API: POST /creator/songs
+  API->>MinIO: 复制至隔离正式键 songs/...
+  API->>DB: 同事务建歌(PENDING/OFFLINE/NORMAL) + BOUND + 入队歌词任务
+  Worker->>DB: 租约抢占任务（Execution Token）
+  Worker->>MinIO: 拉取音频识别并对齐时间轴
+  Admin->>API: POST /admin/songs/{id}/audit(approved=true)
+  API->>DB: 条件更新 APPROVED/ONLINE + 写 audit_log
+  User->>API: GET /songs/{id}/play-url
+  API->>MinIO: 签发 15 分钟预签名 GET URL
+  User->>API: POST /play/report
+  API->>DB: 幂等落库并累加 play_count
+  API->>Redis: 提交后异步 ZINCRBY 日/周/月榜
+```
+
+### 违规举报封禁与解封恢复
+
+```mermaid
+sequenceDiagram
+  actor User as 普通用户
+  actor Creator as 创作者
+  actor Admin as 管理员
+  participant API as Spring Boot API
+  participant DB as MySQL
+
+  User->>API: POST /report (SONG)
+  API->>DB: 记录举报与内容证据 (PENDING)
+  Admin->>API: POST /admin/reports/{id}/handle(RESOLVED, offlineSong=true)
+  API->>DB: 同事务办结举报 + 歌曲置为 BANNED/OFFLINE + 写 audit_log
+  User->>API: GET /songs/{id}/play-url / 搜索 / 榜单
+  API-->>User: 统一可见性规则过滤，拒签并隐藏
+  Creator->>API: PUT /creator/songs/{id}/status(ONLINE)
+  API-->>Creator: 拒绝（封禁状态不可自行上架）
+  Admin->>API: POST /admin/songs/{id}/unban
+  API->>DB: 条件更新为 NORMAL/PENDING/OFFLINE + 写 audit_log
+  Admin->>API: POST /admin/songs/{id}/audit(approved=true)
+  API->>DB: 复审通过恢复公开播放 + 写 audit_log
+```
+
+</details>
+
+---
+
+## 性能压测
+
+### JWT 角色缓存对照（k6，100 并发 × 30s × 3 轮中位数）
+
+在隔离 MySQL 8.0.36（连接池最大 20）与 Redis 7 上，压测受保护读接口 `GET /report/mine?page=1&pageSize=20`（启用 30s 角色缓存，写操作与管理接口实时查库，Redis 异常自动回源）：
+
+| 方案 | 并发 | QPS | 平均延迟（ms） | P95（ms） | 错误率 | SELECT SQL/请求 | 角色 SQL/请求 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 查库基线 | 100 | 6483.57 | 14.23 | 23.39 | 0% | 1.9844 | 0.988687 |
+| Redis 角色缓存 | 100 | **6968.91**（+7.5%） | 13.96 | **19.38**（-17.2%） | 0% | **0.9851**（-50.4%） | **0.000474**（-99.95%） |
+
+完整 50/100 并发 24 轮原始指标、故障回源验证与排行榜读路径基线见 [完整压测报告与 k6 脚本](docs/benchmark/README.md)。
+
+---
+
+## 技术栈与项目结构
+
+| 层级 | 技术选型 |
+| --- | --- |
+| **后端** | Java 17 · Spring Boot 3.4.5 · Spring Security · MyBatis-Plus 3.5.9 · JWT · jaudiotagger |
+| **前端** | Vue 3 · Vite · Vue Router · Element Plus · Axios · ECharts |
+| **存储与中间件** | MySQL 8.0 · Redis 7 · MinIO（兼容本地磁盘回退） · Docker Compose |
+| **AI 歌词处理** | Python 3.11 · FFmpeg / ffprobe · `faster-whisper` · FastAPI（独立调试入口） |
+
+```text
+music-player/
+├── src/                    # Spring Boot 后端源码与单元/集成测试
+├── frontend/               # Vue 3 + Element Plus 前端工程
+├── whisper/                # MySQL 租约调度执行的 Python 歌词任务入口
+├── alignment-service/      # 音频预处理与 faster-whisper 时间轴对齐实现
+├── docs/benchmark/         # k6 压测脚本与完整压测报告
+└── docker-compose.yml      # MinIO 容器编排
+```
+
+---
+
+## 快速启动
+
+依赖：JDK 17、MySQL 8.0、Redis 7、Node.js `^22.18.0 || >=24.12.0`（MinIO 与 Python AI 歌词为可选项）。
+
+1. **初始化数据库与配置**：执行 `src/main/resources/db/init_music.sql`，复制 `.env.example` 为 `.env` 并填写 MySQL、Redis 与高熵 JWT 密钥（至少 32 字节）。
+2. **启动 MinIO（可选）**：根目录执行 `docker compose up -d minio`（关闭对象存储可设 `MINIO_ENABLED=false` 回退本地磁盘）。
+3. **启动后端**（关闭 AI 歌词即可直接体验播放、歌单与后台闭环）：
 
    ```powershell
    $env:LYRIC_GENERATION_ENABLED = 'false'
    .\mvnw.cmd spring-boot:run
    ```
 
-3. 另开终端，在 `frontend/` 目录启动前端。Vite 将 `/api` 和 `/uploads` 代理至后端，访问地址以终端输出为准。
+4. **启动前端**：
 
    ```powershell
-   npm.cmd ci
-   npm.cmd run dev
+   cd frontend
+   npm ci
+   npm run dev
    ```
 
-4. 将音频保存到仓库根目录的 `uploads/music/test.mp3`。初始化 SQL 仅登记「测试歌曲」元数据（不含内置账号、音频与封面，未配置歌曲封面时回退至仓库自制的几何黑胶默认图 `default.jpg`），可使用任意你有权使用的 MP3，或用 FFmpeg 本地合成一段 ≥ 10 秒的测试音频。体验静态歌词同步时，将下面的自创演示时间轴保存为同目录下的 `test.lrc`（关闭自动歌词任务且数据库尚未发布人工核验的 `raw_content` 时，后端会读取同目录静态 `test.lrc`，由前端按时间戳排序、二分查找高亮并支持直接点击歌词跳转）：
+   打开 `http://localhost:5173` 注册账号即可体验。将自备测试音频保存至 `uploads/music/test.mp3`（可选同名 `test.lrc`）可试听默认曲目。
 
-   ```text
-   [00:01.00]清晨的光落在窗台
-   [00:05.00]微风翻动旧书页
-   ```
+<details>
+<summary>进阶配置：启用 AI 歌词识别、运行测试与历史存储迁移</summary>
 
-   打开页面注册本地账号，在曲库播放「测试歌曲」（若本地尚未放置音频会明确提示加载失败），再点击底栏歌曲信息打开歌词页。可拖动进度条查看高亮变化，也可在歌词页点击某句歌词或滚动浏览并跳到指定时间。
-5. 通过[歌曲种子模板](docs/seed-template.sql)导入其他音频。体验自动歌词生成时，按[Python 歌词任务](docs/development.md#启用-python-歌词任务)配置 Python 3.11 目标环境、FFmpeg、ffprobe 和模型缓存，选择带参考文本但缺少可用时间轴的歌曲。
+#### 启用 AI 歌词识别
 
-## 技术与文档
+需要 Python 3.11（或兼容版本）以及 PATH 中可执行的 `ffmpeg` / `ffprobe`：
 
-- 后端使用 Spring Security、MyBatis-Plus 3.5.9 和 JJWT 0.12.6，Maven Wrapper 使用 Maven 3.8.1。MySQL 保存曲库、会话和歌词任务，Redis 用于缓存、验证码和限流。
-- 前端使用 Vue 3.5.42、Element Plus 2.14.5 和 Vite 8.2.2，版本取自 [npm 锁文件](frontend/package-lock.json)。
-- Java 通过 `whisper/lyric_job.py` 启动 [Python 对齐核心](alignment-service)，可选的 FastAPI / Uvicorn 接口用于本地调试。
-- 查看[系统架构](docs/architecture.md)、[数据库](docs/database.md)、[API](docs/api.md)和[安全设计](docs/security.md)。
-- 使用 [`npm run test:auth`](docs/auth-verification.md)复跑前端会话回归，按[开发环境](docs/development.md#验证命令)运行 Java 测试。查看[功能走查步骤](docs/development.md#功能测试指引)和[部署验证记录](docs/deployment.md#发布前验证清单)。
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r alignment-service/requirements.txt
+$env:LYRIC_GENERATION_ENABLED = 'true'
+$env:LYRIC_GENERATION_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
+.\mvnw.cmd spring-boot:run
+```
 
-## 许可证与素材
+#### 运行测试与构建
 
-项目用于学习与作品展示，采用 [PolyForm Noncommercial 1.0.0](LICENSE) 许可。项目与网易云音乐及其他商业音乐平台无隶属或合作关系。试听音频需自备，使用和发布音频、歌词或封面时请遵守对应授权。第三方组件遵循各自许可证。
+```powershell
+# 后端单元测试
+.\mvnw.cmd test
+
+# 前端检查与构建（在 frontend/ 目录）
+npm run test:auth
+npm run test:role
+npm run test:playback
+npm run build
+```
+
+#### 历史本地存储迁移至 MinIO
+
+打包后通过一次性 CLI 执行（不启动 Web 服务与定时任务），并生成映射清单支持安全回滚：
+
+```powershell
+.\mvnw.cmd -DskipTests package
+java -jar target/first-springboot-0.0.1-SNAPSHOT.jar `
+  --storage-migration.action=migrate `
+  --storage-migration.uploads-root=uploads `
+  --storage-migration.manifest=backup/minio-migration-01.json
+
+# 如需回滚
+java -jar target/first-springboot-0.0.1-SNAPSHOT.jar `
+  --storage-migration.action=rollback `
+  --storage-migration.manifest=backup/minio-migration-01.json
+```
+
+> 提示：项目未内置真实短信/邮件通道，开发环境下验证码默认通过日志打印（`code-delivery.log-codes=true`），对外部署前请务必关闭并接入真实投递服务。
+
+</details>
+
+---
+
+## 许可证
+
+采用 [PolyForm Noncommercial 1.0.0](LICENSE) 许可，仅用于学习与作品展示。仓库不含任何受版权保护的音频或封面文件，测试媒体需自行准备并遵守相应授权。

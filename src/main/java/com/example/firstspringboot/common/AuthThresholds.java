@@ -2,7 +2,6 @@ package com.example.firstspringboot.common;
 
 /**
  * 认证风控阈值唯一定义处：密码登录与手机登录共用，避免多处内联数值漂移。
- * 数值与 docs/security.md 描述保持一致。
  */
 public final class AuthThresholds {
 

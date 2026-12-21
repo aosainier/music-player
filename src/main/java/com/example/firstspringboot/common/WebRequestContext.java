@@ -14,7 +14,7 @@ public final class WebRequestContext {
 
     /**
      * 取直连客户端 IP（RemoteAddr）。经可信反向代理部署时的真实来源识别
-     * 属部署层职责（转发头处理），见 docs/deployment.md；业务代码不做转发头解析，
+     * 属部署层职责（反向代理转发头处理）；业务代码不做转发头解析，
      * 避免被伪造头绕过限流。
      */
     public static String clientIp() {
