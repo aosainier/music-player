@@ -8,6 +8,7 @@ import com.example.firstspringboot.entity.SongLyric;
 import com.example.firstspringboot.entity.SongLyricJob;
 import com.example.firstspringboot.mapper.SongLyricJobMapper;
 import com.example.firstspringboot.mapper.SongLyricMapper;
+import com.example.firstspringboot.mapper.LyricJobStageMapper;
 import com.example.firstspringboot.service.LyricAudioService;
 import com.example.firstspringboot.service.LyricAudioService.AudioVersion;
 import com.example.firstspringboot.service.LyricGenerationService;
@@ -44,6 +45,8 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
 
     @Resource
     private SongLyricJobMapper jobMapper;
+    @Resource
+    private LyricJobStageMapper stageMapper;
     @Resource
     private SongLyricMapper songLyricMapper;
     @Resource
@@ -139,7 +142,7 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
     @Scheduled(fixedDelayString = "${lyric.generation.poll-delay-ms:2000}")
     public void pollForJobs() {
         var config = props.getGeneration();
-        if (!config.isEnabled()) {
+        if (!config.isEnabled() || config.getRabbit().isEnabled()) {
             return;
         }
         long now = clock.millis();
@@ -155,11 +158,22 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
         if (!config.isEnabled()) {
             return;
         }
-        long now = clock.millis();
-        SongLyricJob job = jobMapper.next(now);
+        process(jobMapper.next(clock.millis()));
+    }
+
+    public void processDispatchedJob(long jobId) {
+        var config = props.getGeneration();
+        if (config.isEnabled() && config.getRabbit().isEnabled()) {
+            process(jobMapper.findById(jobId));
+        }
+    }
+
+    private void process(SongLyricJob job) {
         if (job == null) {
             return;
         }
+        var config = props.getGeneration();
+        long now = clock.millis();
         nextPollAt.set(0);
         String token = UUID.randomUUID().toString();
         long lease = now + TimeUnit.SECONDS.toMillis(config.getTimeoutSeconds() + LEASE_MARGIN_SECONDS);
@@ -186,7 +200,13 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
             WorkerResult result;
             try (var localAudio = lyricAudioService.materialize(job.getSongId(), audio)) {
                 embedded = Id3LyricParser.readLyrics(localAudio.path().toFile());
+                if (!recordStage(job, token, "RECOGNIZING")) {
+                    return;
+                }
                 result = worker.run(localAudio.path(), reference, embedded, attempt);
+            }
+            if (!recordStage(job, token, "VALIDATING")) {
+                return;
             }
             AudioVersion current = lyricAudioService.resolve(job.getSongId());
             if (!Objects.equals(audio, current)) {
@@ -205,17 +225,27 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             log.warn("歌曲 {} 第 {} 次歌词识别失败: {}", job.getSongId(), attempt, e.toString());
+            String reason = e instanceof WorkerFailure failure ? failure.reason : "WORKER_ERROR";
             if (attempt < config.getMaxAttempts()) {
-                retry(job, token, null, null);
+                retry(job, token, null, null, reason);
             } else {
-                fail(job, token, e instanceof WorkerFailure failure ? failure.reason : "WORKER_ERROR");
+                fail(job, token, reason);
             }
         }
     }
 
+    private boolean recordStage(SongLyricJob job, String token, String stage) {
+        return !props.getGeneration().getRabbit().isEnabled()
+                || stageMapper.recordRunningStage(job.getId(), token, clock.millis(), stage) == 1;
+    }
+
     private int retry(SongLyricJob job, String token, String lrc, String reference) {
+        return retry(job, token, lrc, reference, null);
+    }
+
+    private int retry(SongLyricJob job, String token, String lrc, String reference, String reason) {
         long delay = TimeUnit.SECONDS.toMillis(props.getGeneration().getRetryDelaySeconds());
-        return finish(job, token, PENDING, lrc, reference, clock.millis() + delay);
+        return finish(job, token, PENDING, lrc, reference, clock.millis() + delay, reason);
     }
 
     private int finish(SongLyricJob job, String token, String status, String lrc, String reference, long available) {

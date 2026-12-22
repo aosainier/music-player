@@ -27,6 +27,10 @@ import org.springframework.util.StringUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -98,7 +102,8 @@ public class AdminLyricReviewService {
                     job.getAttempts(),
                     referenceText,
                     lrcContent,
-                    lyricOffset
+                    lyricOffset,
+                    reviewRevision(job, storedLyric)
             );
         }).toList();
 
@@ -214,6 +219,11 @@ public class AdminLyricReviewService {
         }
 
         SongLyric existing = songLyricMapper.selectById(songId);
+        if (request != null && (request.jobId() != null || request.baseRevision() != null)
+                && (!Objects.equals(request.jobId(), job.getId())
+                    || !Objects.equals(request.baseRevision(), reviewRevision(job, existing)))) {
+            throw new BusinessException("歌词草稿或已发布版本发生变化，请重新加载复核队列");
+        }
         String finalLrc = resolveFinalLrc(request, job, existing);
         if (!LrcUtil.hasTimingsForAllLines(finalLrc)) {
             throw new IllegalArgumentException("歌词每行须包含有效的 LRC 时间戳");
@@ -262,6 +272,28 @@ public class AdminLyricReviewService {
             return existing.getLrcContent().strip();
         }
         throw new IllegalArgumentException("歌词内容不能为空");
+    }
+
+    static String reviewRevision(SongLyricJob job, SongLyric existing) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            Object[] values = {job.getId(), job.getAudioVersion(), job.getAttempts(),
+                    job.getLrcContent(), job.getReferenceText(),
+                    existing == null ? null : existing.getLrcContent(),
+                    existing == null ? null : existing.getRawContent(),
+                    existing == null ? null : existing.getSource(),
+                    existing == null ? null : existing.getLyricOffset(),
+                    existing == null ? null : existing.getUpdateTime()};
+            for (Object value : values) {
+                String text = value == null ? null : value.toString();
+                byte[] bytes = text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
+                digest.update((text == null ? "-1:" : bytes.length + ":").getBytes(StandardCharsets.UTF_8));
+                digest.update(bytes);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("无法计算歌词复核版本", e);
+        }
     }
 
 }

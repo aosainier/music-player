@@ -90,4 +90,14 @@ class LyricPollingTest {
 
         verifyNoInteractions(mapper);
     }
+
+    @Test
+    void rabbitModeDisablesV1PollingAndLooksUpOnlyDispatchedJob() {
+        properties.getGeneration().getRabbit().setEnabled(true);
+        generation.pollForJobs();
+        verifyNoInteractions(mapper);
+
+        generation.processDispatchedJob(7L);
+        verify(mapper).findById(7L);
+    }
 }

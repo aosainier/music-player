@@ -29,3 +29,16 @@ export function validLyricLine(line) {
     return Number.isInteger(line.timestampMs) && line.timestampMs >= 0 &&
         line.timestampMs <= MAX_TIMESTAMP_MS && Boolean(line.text?.trim()) && !/[\r\n]/.test(line.text)
 }
+
+export function lyricPreviewRange(timestampMs, lines, offset) {
+    if (!Number.isInteger(timestampMs) || timestampMs < 0 || timestampMs > MAX_TIMESTAMP_MS) return null
+    const lineStart = timestampMs / 1000 + offset
+    const start = Math.max(0, lineStart)
+    let end = Infinity
+    for (const line of lines) {
+        if (!Number.isInteger(line.timestampMs) || line.timestampMs <= timestampMs) continue
+        end = Math.min(end, line.timestampMs / 1000 + offset)
+    }
+    if (!Number.isFinite(end)) end = lineStart + 4
+    return end > start ? { start, end } : null
+}

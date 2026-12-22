@@ -1,0 +1,91 @@
+package com.example.firstspringboot.service;
+
+import com.example.firstspringboot.config.LyricProperties;
+import com.example.firstspringboot.mapper.LyricJobOutboxMapper;
+import com.example.firstspringboot.mapper.LyricJobOutboxMapper.Dispatch;
+import com.example.firstspringboot.service.impl.LyricGenerationServiceImpl;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
+import org.springframework.amqp.core.MessagePostProcessor;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class LyricRabbitSchedulerTest {
+    private final LyricJobOutboxMapper outbox = mock(LyricJobOutboxMapper.class);
+    private final RabbitTemplate rabbit = mock(RabbitTemplate.class);
+    private final LyricGenerationServiceImpl generation = mock(LyricGenerationServiceImpl.class);
+    private final LyricRabbitScheduler scheduler =
+            new LyricRabbitScheduler(outbox, rabbit, new LyricProperties(), generation);
+
+    @Test
+    void publishesOnlyAfterWinningReservationAndDelaysRecheckOnConfirm() {
+        arrangeDueJobs(new Dispatch(1, 0), new Dispatch(2, 0));
+        when(outbox.postpone(eq(2L), eq(0L), anyLong())).thenReturn(1);
+        acknowledge(true, "2");
+
+        scheduler.publishDue();
+
+        verify(rabbit).convertAndSend(eq(""), eq("music.lyric.jobs"), eq("2"),
+                any(MessagePostProcessor.class), any(CorrelationData.class));
+        ArgumentCaptor<Long> previous = ArgumentCaptor.forClass(Long.class);
+        ArgumentCaptor<Long> next = ArgumentCaptor.forClass(Long.class);
+        verify(outbox, times(2)).postpone(eq(2L), previous.capture(), next.capture());
+        assertEquals(List.of(0L, next.getAllValues().get(0)), previous.getAllValues());
+        assertTrue(next.getValue() - previous.getValue() > 250_000);
+    }
+
+    @Test
+    void releasesReservationToShortRetryOnBrokerNack() {
+        arrangeDueJobs(new Dispatch(1, 0));
+        when(outbox.postpone(eq(1L), eq(0L), anyLong())).thenReturn(1);
+        acknowledge(false, "1");
+
+        scheduler.publishDue();
+
+        ArgumentCaptor<Long> previous = ArgumentCaptor.forClass(Long.class);
+        ArgumentCaptor<Long> next = ArgumentCaptor.forClass(Long.class);
+        verify(outbox, times(2)).postpone(eq(1L), previous.capture(), next.capture());
+        assertEquals(List.of(0L, next.getAllValues().get(0)), previous.getAllValues());
+        assertTrue(next.getValue() < previous.getValue());
+    }
+
+    @Test
+    void rejectsMalformedMessagesAndDelegatesPositiveJobId() {
+        assertThrows(AmqpRejectAndDontRequeueException.class, () -> scheduler.consume("garbage"));
+        assertThrows(AmqpRejectAndDontRequeueException.class, () -> scheduler.consume("0"));
+        verifyNoInteractions(generation);
+
+        scheduler.consume("42");
+        verify(generation).processDispatchedJob(42L);
+    }
+
+    private void arrangeDueJobs(Dispatch... dispatches) {
+        when(outbox.due(anyLong(), anyInt())).thenReturn(List.of(dispatches));
+    }
+
+    private void acknowledge(boolean accepted, String payload) {
+        doAnswer(call -> {
+            CorrelationData correlation = call.getArgument(4);
+            correlation.getFuture().complete(new CorrelationData.Confirm(accepted, null));
+            return null;
+        }).when(rabbit).convertAndSend(eq(""), eq("music.lyric.jobs"), eq(payload),
+                any(MessagePostProcessor.class), any(CorrelationData.class));
+    }
+}

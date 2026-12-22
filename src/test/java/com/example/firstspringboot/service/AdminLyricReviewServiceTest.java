@@ -117,7 +117,8 @@ class AdminLyricReviewServiceTest {
         when(songLyricJobMapper.approveReviewJob(101L, EDITED_LRC, "修正第一句\n修正第二句")).thenReturn(1);
         when(lyricAudioService.resolve(10L)).thenReturn(new AudioVersion(null, "ver-cur"));
 
-        var vo = service.approve(10L, new AdminLyricApproveDTO(EDITED_LRC, 0.5));
+        var vo = service.approve(10L, new AdminLyricApproveDTO(EDITED_LRC, 0.5,
+                job.getId(), AdminLyricReviewService.reviewRevision(job, null)));
 
         assertThat(vo.getSongId()).isEqualTo(10L);
         assertThat(vo.getStatus()).isEqualTo(LyricGenerationService.READY);
@@ -125,6 +126,23 @@ class AdminLyricReviewServiceTest {
         assertThat(vo.getLyricOffset()).isEqualTo(0.5);
 
         verify(lyricEditorialService).publishApprovedDraft(song, null, EDITED_LRC, 0.5);
+    }
+
+    @Test
+    void rejectReviewOpenedBeforeAnotherEditorPublished() {
+        SongLyricJob job = reviewJob(101L, 10L, "ver1", VALID_LRC);
+        var snapshot = AdminLyricReviewService.reviewRevision(job, null);
+        Song song = song(10L, "晴天", "/uploads/music/a.mp3");
+        SongLyric published = new SongLyric();
+        published.setSongId(10L);
+        published.setLrcContent(EDITED_LRC);
+        when(songMapper.selectByIdForUpdate(10L)).thenReturn(song);
+        when(songLyricJobMapper.findLatestBySongId(10L)).thenReturn(job);
+        when(songLyricMapper.selectById(10L)).thenReturn(published);
+        assertThatThrownBy(() -> service.approve(10L,
+                new AdminLyricApproveDTO(VALID_LRC, 0.0, job.getId(), snapshot)))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("重新加载");
+        verify(songLyricJobMapper, never()).approveReviewJob(any(), any(), any());
     }
 
     @Test

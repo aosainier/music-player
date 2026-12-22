@@ -10,9 +10,10 @@
 ![MySQL 8](https://img.shields.io/badge/MySQL-8.0-4479A1?style=flat-square&logo=mysql&logoColor=white)
 ![Redis 7](https://img.shields.io/badge/Redis-7-DC382D?style=flat-square&logo=redis&logoColor=white)
 ![MinIO](https://img.shields.io/badge/MinIO-Object%20Storage-C72E49?style=flat-square&logo=minio&logoColor=white)
+![RabbitMQ](https://img.shields.io/badge/RabbitMQ-4.1-FF6600?style=flat-square&logo=rabbitmq&logoColor=white)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey?style=flat-square)
 
-[界面演示](#界面演示) · [核心亮点](#核心亮点) · [系统架构](#系统架构) · [性能压测](#性能压测) · [快速启动](#快速启动)
+[界面演示](#界面演示) · [核心亮点](#核心亮点) · [系统架构](#系统架构) · [性能与质量](#性能与质量) · [快速启动](#快速启动)
 
 </div>
 
@@ -30,7 +31,7 @@
 
 | 模块 | 工程实现 |
 | --- | --- |
-| **AI 同步歌词异步调度** | 基于歌曲与音频版本创建任务，MySQL 条件更新抢占租约并校验 Execution Token，防止超时旧结果覆盖；Python Worker 调用 FFmpeg 与 `faster-whisper` 生成候选 LRC，通过校验或管理员人工复核后发布。 |
+| **AI 同步歌词与版本管理** | MySQL 租约与 Execution Token 保护任务写回。可启用 MySQL Outbox 和 RabbitMQ 驱动多个 Python Worker，并追踪任务阶段。支持单行试听、用户纠错、人工审核和可追溯回滚。 |
 | **多标签安全会话** | 前端基于 Web Locks API 串行协调同源多标签 Token 刷新，写回前核对账号与代际；后端在数据库行锁事务内轮换 Access/Refresh Token，保留 30s 宽限期防并发误杀与旧代重放。 |
 | **有效播放与 Redis 多维榜单** | 按有效播放规则（≥30s 或短音频 ≥50%）结合 `event_id` 幂等与 5 分钟防刷去重；事务提交后异步更新 Redis ZSet 日/周/月/飙升榜，支持每日汇总与历史日榜手工重建。 |
 | **MinIO 预签名直传与存储隔离** | 大音频经预签名 PUT 直传私有桶，服务端以 `statObject`、文件头魔数与 `jaudiotagger` 校验完整性；提交时按归属与 ETag 条件复制至隔离前缀 `songs/`，播放统一签发 15 分钟预签名 GET URL。 |
@@ -49,6 +50,8 @@ flowchart LR
   Spring --> Redis[("Redis")]
   Spring --> MinIO
   Spring --> Uploads["历史本地 uploads"]
+  Spring -->|"可选 Outbox 投递"| RabbitMQ[("RabbitMQ")]
+  RabbitMQ -->|"并发消费"| Spring
   Spring -->|"子进程与 JSON"| Worker["whisper/lyric_job.py"]
   Worker --> Core["alignment-service/align.py"]
   Core --> Media["FFmpeg / faster-whisper"]
@@ -121,7 +124,7 @@ sequenceDiagram
 
 ---
 
-## 性能压测
+## 性能与质量
 
 ### JWT 角色缓存对照（k6，100 并发 × 30s × 3 轮中位数）
 
@@ -134,6 +137,8 @@ sequenceDiagram
 
 完整 50/100 并发 24 轮原始指标、故障回源验证与排行榜读路径基线见 [完整压测报告与 k6 脚本](docs/benchmark/README.md)。
 
+在隔离 MySQL 8.0.36 和 RabbitMQ 4.1 上，8 项歌词任务集成测试全部通过。租约接管用例使用可控时钟及固定 LRC，同一任务投递两次，最终提交一次。旧令牌写回影响 0 行，公开接口保留新 Worker 的歌词。
+
 ---
 
 ## 技术栈与项目结构
@@ -142,17 +147,17 @@ sequenceDiagram
 | --- | --- |
 | **后端** | Java 17 · Spring Boot 3.4.5 · Spring Security · MyBatis-Plus 3.5.9 · JWT · jaudiotagger |
 | **前端** | Vue 3 · Vite · Vue Router · Element Plus · Axios · ECharts |
-| **存储与中间件** | MySQL 8.0 · Redis 7 · MinIO（兼容本地磁盘回退） · Docker Compose |
+| **存储与中间件** | MySQL 8.0 · Redis 7 · MinIO · RabbitMQ（可选） · Docker Compose |
 | **AI 歌词处理** | Python 3.11 · FFmpeg / ffprobe · `faster-whisper` · FastAPI（独立调试入口） |
 
 ```text
 music-player/
 ├── src/                    # Spring Boot 后端源码与单元/集成测试
 ├── frontend/               # Vue 3 + Element Plus 前端工程
-├── whisper/                # MySQL 租约调度执行的 Python 歌词任务入口
+├── whisper/                # Python 歌词任务入口
 ├── alignment-service/      # 音频预处理与 faster-whisper 时间轴对齐实现
 ├── docs/benchmark/         # k6 压测脚本与完整压测报告
-└── docker-compose.yml      # MinIO 容器编排
+└── docker-compose*.yml     # MinIO 与可选 RabbitMQ 编排
 ```
 
 ---
@@ -206,6 +211,26 @@ npm run test:auth
 npm run test:role
 npm run test:playback
 npm run build
+```
+
+#### 启用 RabbitMQ 歌词调度
+
+默认使用 MySQL 租约轮询。启用 RabbitMQ 模式前，使用 MySQL 客户端在目标库执行 [Outbox 与阶段历史迁移](src/main/resources/db/migrations/20261224_lyric_scheduler_v2.sql)，然后在 `.env` 中配置 RabbitMQ 账号和密码，并按以下方式启动。
+
+```powershell
+docker compose -f docker-compose.lyrics.yml up -d
+$env:LYRIC_GENERATION_RABBIT_ENABLED = 'true'
+.\mvnw.cmd spring-boot:run
+```
+
+每个应用实例默认并发执行 2 个 Python 任务，可用 `LYRIC_GENERATION_RABBIT_CONCURRENCY` 调整。管理员可查询 `GET /api/admin/lyrics/scheduler/jobs/{jobId}/stages` 和 `GET /api/admin/lyrics/scheduler/failures?hours=24`。
+
+复跑故障测试时，在独立 MySQL 中执行初始化脚本和上述迁移。将 `SPRING_DATASOURCE_URL` 指向 `jdbc:mysql://localhost:<测试端口>/music?useSSL=false`，并同步设置 `LYRIC_TEST_MYSQL_PORT`。为本地测试 RabbitMQ 配置 `LYRIC_TEST_RABBIT_PORT`、`LYRIC_TEST_RABBIT_USER`、`LYRIC_TEST_RABBIT_PASSWORD`。
+
+```powershell
+$env:RUN_MYSQL_LYRIC_TEST = 'true'
+$env:RUN_RABBIT_LYRIC_TEST = 'true'
+.\mvnw.cmd -Dtest=LyricJobDatabaseTest test
 ```
 
 #### 历史本地存储迁移至 MinIO

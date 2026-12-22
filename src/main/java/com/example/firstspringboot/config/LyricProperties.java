@@ -3,6 +3,7 @@ package com.example.firstspringboot.config;
 import lombok.Data;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -52,5 +53,18 @@ public class LyricProperties {
         private long failedRetryCooldownSeconds = 300;
         @Min(1)
         private long cacheSeconds = 60;
+        @Valid
+        private Rabbit rabbit = new Rabbit();
+    }
+
+    @Data
+    public static class Rabbit {
+        private boolean enabled;
+        @NotBlank
+        private String queue = "music.lyric.jobs";
+        @Min(1)
+        private int concurrency = 2;
+        @Min(1)
+        private int batchSize = 16;
     }
 }

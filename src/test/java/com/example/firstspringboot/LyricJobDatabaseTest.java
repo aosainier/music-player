@@ -11,6 +11,8 @@ import com.example.firstspringboot.entity.SongLyricJob;
 import com.example.firstspringboot.enums.SongAuditStatus;
 import com.example.firstspringboot.enums.SongModerationStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
+import com.example.firstspringboot.mapper.LyricJobOutboxMapper;
+import com.example.firstspringboot.mapper.LyricJobStageMapper;
 import com.example.firstspringboot.mapper.SongLyricJobMapper;
 import com.example.firstspringboot.mapper.SongLyricMapper;
 import com.example.firstspringboot.mapper.SongMapper;
@@ -18,6 +20,7 @@ import com.example.firstspringboot.service.LyricAudioService;
 import com.example.firstspringboot.service.LyricAudioService.AudioVersion;
 import com.example.firstspringboot.service.LyricCacheService;
 import com.example.firstspringboot.service.LyricGenerationService;
+import com.example.firstspringboot.service.LyricRabbitScheduler;
 import com.example.firstspringboot.service.LyricService;
 import com.example.firstspringboot.service.impl.LyricAudioServiceImpl;
 import com.example.firstspringboot.service.impl.LyricGenerationServiceImpl;
@@ -34,6 +37,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.amqp.core.MessageListener;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -124,6 +133,10 @@ class LyricJobDatabaseTest {
     @Resource
     private SongLyricJobMapper realJobMapper;
     @Resource
+    private LyricJobOutboxMapper outboxMapper;
+    @Resource
+    private LyricJobStageMapper stageMapper;
+    @Resource
     private LyricAudioService lyricAudioService;
     @Resource
     private LyricGenerationServiceImpl generationService;
@@ -156,6 +169,7 @@ class LyricJobDatabaseTest {
         clock = new MutableClock(BASE_TIME_MS);
         props.setMusicDir(tempMusicDir.toAbsolutePath().toString());
         props.getGeneration().setEnabled(true);
+        props.getGeneration().getRabbit().setEnabled(false);
         props.getGeneration().setMaxAttempts(MAX_ATTEMPTS);
         props.getGeneration().setTimeoutSeconds(TIMEOUT_SECONDS);
         props.getGeneration().setRetryDelaySeconds(RETRY_DELAY_SECONDS);
@@ -889,6 +903,109 @@ class LyricJobDatabaseTest {
                 withRef.songId(), noRef.songId(), cacheService.putCount());
     }
 
+    @Test
+    @EnabledIfEnvironmentVariable(named = "RUN_RABBIT_LYRIC_TEST", matches = "true")
+    void rabbitRedeliveryTakesOverAndRejectsLateWorkerResult() throws Exception {
+        SongFixture fixture = createSongWithReference(REFERENCE_TEXT);
+        assertEquals("pending", getLyricHttp(fixture.songId()).status());
+
+        String queueName = "music.lyric.takeover." + UUID.randomUUID();
+        var rabbitOptions = props.getGeneration().getRabbit();
+        rabbitOptions.setEnabled(true);
+        rabbitOptions.setQueue(queueName);
+
+        var factory = new CachingConnectionFactory("127.0.0.1",
+                Integer.parseInt(System.getenv().getOrDefault("LYRIC_TEST_RABBIT_PORT", "5672")));
+        factory.setUsername(System.getenv().getOrDefault("LYRIC_TEST_RABBIT_USER", "guest"));
+        factory.setPassword(System.getenv().getOrDefault("LYRIC_TEST_RABBIT_PASSWORD", "guest"));
+        factory.setPublisherConfirmType(CachingConnectionFactory.ConfirmType.CORRELATED);
+        factory.setPublisherReturns(true);
+        var admin = new RabbitAdmin(factory);
+        var rabbit = new RabbitTemplate(factory);
+        rabbit.setMandatory(true);
+
+        var mapper = new RecordingJobMapper(realJobMapper);
+        var oldWorkerStarted = new CountDownLatch(1);
+        var releaseOldWorker = new CountDownLatch(1);
+        var oldDeliveryFinished = new CountDownLatch(1);
+        var replacementDeliveryFinished = new CountDownLatch(1);
+        var deliveries = new AtomicInteger();
+        var worker = createWorkerInstance(clock, mapper.proxy(), (audio, ref, emb, attempt) -> {
+            if (attempt == 1) {
+                oldWorkerStarted.countDown();
+                assertTrue(releaseOldWorker.await(30, TimeUnit.SECONDS), "测试须显式恢复旧 Worker");
+                return new WorkerResult(true, CONTENT_A);
+            }
+            return new WorkerResult(true, CONTENT_B);
+        });
+        var scheduler = new LyricRabbitScheduler(outboxMapper, rabbit, props, worker);
+        ReflectionTestUtils.setField(scheduler, "clock", clock);
+        var listener = new SimpleMessageListenerContainer(factory);
+        listener.setQueueNames(queueName);
+        listener.setConcurrentConsumers(2);
+        listener.setPrefetchCount(1);
+        listener.setMessageListener((MessageListener) message -> {
+            int delivery = deliveries.incrementAndGet();
+            try {
+                scheduler.consume(new String(message.getBody(), StandardCharsets.UTF_8));
+            } finally {
+                (delivery == 1 ? oldDeliveryFinished : replacementDeliveryFinished).countDown();
+            }
+        });
+
+        try {
+            assertEquals(queueName, admin.declareQueue(new Queue(queueName)));
+            listener.afterPropertiesSet();
+            listener.start();
+            scheduler.publishDue();
+            assertTrue(oldWorkerStarted.await(WAIT_SECONDS, TimeUnit.SECONDS));
+            JobRow claimed = loadJobRow(fixture.songId(), fixture.audio().version());
+            assertEquals(1, claimed.attempts());
+            assertNotNull(claimed.executionToken());
+            clock.setMillis(claimed.leaseUntil() - 1);
+            assertTrue(outboxMapper.due(clock.millis(), 10).isEmpty());
+            scheduler.publishDue();
+            assertEquals(claimed, loadJobRow(fixture.songId(), fixture.audio().version()));
+            assertEquals(List.of(new LyricJobOutboxMapper.Dispatch(claimed.id(), claimed.leaseUntil())),
+                    outboxMapper.due(claimed.leaseUntil(), 10));
+
+            clock.setMillis(claimed.leaseUntil());
+            scheduler.publishDue();
+            assertTrue(replacementDeliveryFinished.await(WAIT_SECONDS, TimeUnit.SECONDS));
+            JobRow published = loadJobRow(fixture.songId(), fixture.audio().version());
+            assertEquals("ready", published.status());
+            assertEquals(2, published.attempts());
+            assertNotEquals(claimed.executionToken(), mapper.lastClaimToken());
+            assertEquals(1, mapper.sumFinishRows());
+            assertEquals(CONTENT_B, getLyricHttp(fixture.songId()).lrc());
+
+            releaseOldWorker.countDown();
+            assertTrue(oldDeliveryFinished.await(WAIT_SECONDS, TimeUnit.SECONDS));
+            assertEquals(1, mapper.finishRecords().size(), "V2 的旧 Worker 应在校验阶段写入前退出");
+            assertEquals(0, realJobMapper.finish(claimed.id(), claimed.executionToken(), clock.millis(),
+                    "ready", 0, CONTENT_A, REFERENCE_TEXT, null));
+            assertEquals(published, loadJobRow(fixture.songId(), fixture.audio().version()));
+            assertEquals(CONTENT_B, getLyricHttp(fixture.songId()).lrc());
+            assertEquals(0, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM lyric_job_outbox WHERE job_id = ?", Integer.class, claimed.id()));
+            assertEquals(List.of("2:AUTO_PUBLISHED", "2:VALIDATING", "2:RECOGNIZING",
+                            "2:PREPROCESSING", "1:RECOGNIZING", "1:PREPROCESSING", "0:QUEUED"),
+                    stageMapper.latestStages(claimed.id()).stream()
+                            .map(row -> row.attempt() + ":" + row.stage()).toList());
+            System.out.printf("[3.3-v2] deliveries=%d attempts=%d acceptedFinishes=%d staleFinishRows=0 outboxRows=0%n",
+                    deliveries.get(), published.attempts(), mapper.sumFinishRows());
+        } finally {
+            releaseOldWorker.countDown();
+            try {
+                listener.destroy();
+                admin.deleteQueue(queueName);
+            } finally {
+                factory.destroy();
+                rabbitOptions.setEnabled(false);
+            }
+        }
+    }
+
     private SongFixture createSongWithReference(String rawReference) throws IOException {
         String filename = "m02a_" + UUID.randomUUID().toString().replace("-", "") + ".mp3";
         Path audioPath = tempMusicDir.resolve(filename);
@@ -924,6 +1041,7 @@ class LyricJobDatabaseTest {
                                                             LyricWorker workerFn) {
         LyricGenerationServiceImpl instance = new LyricGenerationServiceImpl();
         ReflectionTestUtils.setField(instance, "jobMapper", jobMapper);
+        ReflectionTestUtils.setField(instance, "stageMapper", stageMapper);
         ReflectionTestUtils.setField(instance, "songLyricMapper", songLyricMapper);
         ReflectionTestUtils.setField(instance, "lyricAudioService", lyricAudioService);
         ReflectionTestUtils.setField(instance, "props", props);

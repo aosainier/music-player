@@ -15,6 +15,21 @@ spring:
       connect-timeout: ${SPRING_DATA_REDIS_CONNECT_TIMEOUT:1s}
       timeout: ${SPRING_DATA_REDIS_TIMEOUT:2s}
 
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:guest}
+    password: ${SPRING_RABBITMQ_PASSWORD:guest}
+    virtual-host: ${SPRING_RABBITMQ_VIRTUAL_HOST:/}
+    connection-timeout: 3s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        prefetch: 1
+
   servlet:
     multipart:
       max-file-size: 10MB
@@ -43,6 +58,10 @@ lyric:
   generation:
     # HuggingFace 模型缓存目录（复用已下载的 whisper 模型，避免任务内现场下载）
     hf-hub-cache: target/lyric-real-run/model-cache
+    rabbit:
+      enabled: ${LYRIC_GENERATION_RABBIT_ENABLED:false}
+      queue: ${LYRIC_GENERATION_RABBIT_QUEUE:music.lyric.jobs}
+      concurrency: ${LYRIC_GENERATION_RABBIT_CONCURRENCY:2}
 
 # MinIO 对象存储配置（设置 MINIO_ENABLED=false 可回退至本地磁盘兼容模式）
 minio:

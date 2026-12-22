@@ -15,6 +15,13 @@ public record AdminLyricReviewVO(
         int attempts,
         String referenceText,
         String lrcContent,
-        Double lyricOffset
+        Double lyricOffset,
+        String baseRevision
 ) {
+    public AdminLyricReviewVO(Long jobId, Long songId, String songName, String artist, String cover,
+                              String previewUrl, String audioVersion, String status, int attempts,
+                              String referenceText, String lrcContent, Double lyricOffset) {
+        this(jobId, songId, songName, artist, cover, previewUrl, audioVersion, status, attempts,
+                referenceText, lrcContent, lyricOffset, null);
+    }
 }

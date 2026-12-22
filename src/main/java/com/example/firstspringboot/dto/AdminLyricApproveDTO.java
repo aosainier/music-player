@@ -5,6 +5,11 @@ package com.example.firstspringboot.dto;
  */
 public record AdminLyricApproveDTO(
         String lrcContent,
-        Double lyricOffset
+        Double lyricOffset,
+        Long jobId,
+        String baseRevision
 ) {
+    public AdminLyricApproveDTO(String lrcContent, Double lyricOffset) {
+        this(lrcContent, lyricOffset, null, null);
+    }
 }

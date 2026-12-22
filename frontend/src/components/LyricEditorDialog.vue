@@ -7,14 +7,16 @@
         </div>
         <template v-else-if="editor">
             <div v-if="editor.previewUrl" class="audio-row">
-                <audio v-if="audioUrl" ref="audio" :src="audioUrl" controls preload="metadata" />
+                <audio v-if="audioUrl" ref="audio" :src="audioUrl" controls preload="metadata"
+                    @timeupdate="stopAtPreviewEnd" />
                 <el-button v-else :loading="audioLoading" @click="previewAt()">加载试听</el-button>
             </div>
             <el-tabs v-model="tab" @tab-change="loadRecords">
                 <el-tab-pane label="校对歌词" name="lyrics">
                     <div class="editor-actions">
                         <el-form-item label="整体偏移（秒）">
-                            <el-input-number v-model="offset" :step="0.1" :precision="3" controls-position="right" :disabled="saving" />
+                            <el-input-number v-model="offset" :min="-300" :max="300" :step="0.1"
+                                :precision="3" controls-position="right" :disabled="saving" />
                         </el-form-item>
                         <el-button :disabled="saving" @click="addLine">添加一行</el-button>
                     </div>
@@ -33,7 +35,7 @@
                         <el-table-column label="操作" width="122">
                             <template #default="{ row }">
                                 <el-button link type="primary" :disabled="!editor.previewUrl || audioLoading"
-                                    @click="previewAt(row.timestampMs)">试听</el-button>
+                                    @click="previewLine(row)">试听</el-button>
                                 <el-button link type="danger" :disabled="saving" @click="deleteLine(row.key)">删除</el-button>
                             </template>
                         </el-table-column>
@@ -95,7 +97,7 @@ import {
     rollbackLyricVersion, saveLyricEditor
 } from '../api/lyricEditor'
 import {
-    MAX_TIMESTAMP_MS, parseEditableLyrics, renderEditableLyrics, validLyricLine
+    MAX_TIMESTAMP_MS, lyricPreviewRange, parseEditableLyrics, renderEditableLyrics, validLyricLine
 } from '../utils/lyricEditorFormat'
 
 const emit = defineEmits(['updated'])
@@ -118,13 +120,14 @@ let nextKey = 0
 let activeOpen = 0
 let recordRequest = 0
 let audioRequest = null
+let previewEnd = null
 const correctionStatus = { PENDING: '待处理', APPLIED: '已采纳', DISMISSED: '已驳回' }
 const versionAction = {
     BASELINE: '初始版本', EDIT: '人工校对', CORRECTION: '采纳纠错', ROLLBACK: '回滚', REVIEW: '人工复核'
 }
 const timedLines = computed(() => lines.value.filter((line) => !('raw' in line)))
 const canSave = computed(() =>
-    Boolean(editor.value) && Number.isFinite(offset.value) && timedLines.value.length > 0 &&
+    Boolean(editor.value) && Number.isFinite(offset.value) && Math.abs(offset.value) <= 300 && timedLines.value.length > 0 &&
     timedLines.value.every(validLyricLine))
 const formatDate = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : '—'
 const errorMessage = (value, fallback) => value?.response?.data?.message || value?.message || fallback
@@ -169,14 +172,40 @@ function deleteLine(key) {
 function clearAudio() {
     audioRequest?.abort()
     audioRequest = null
+    previewEnd = null
     audio.value?.pause()
     if (audioUrl.value.startsWith('blob:')) URL.revokeObjectURL(audioUrl.value)
     audioUrl.value = ''
     audioLoading.value = false
 }
 
-async function previewAt(timestampMs = 0) {
+function stopAtPreviewEnd() {
+    if (previewEnd !== null && audio.value?.currentTime >= previewEnd) {
+        audio.value.pause()
+        previewEnd = null
+    }
+}
+
+function previewLine(row) {
+    if (!Number.isInteger(row.timestampMs)) return
+    return previewAt(row.timestampMs)
+}
+
+function playPreview(range) {
+    previewEnd = range.end
+    audio.value.currentTime = range.start
+    return audio.value.play()
+}
+
+async function previewAt(timestampMs) {
     if (!editor.value?.previewUrl || audioLoading.value) return
+    const range = timestampMs === undefined
+        ? { start: 0, end: null }
+        : lyricPreviewRange(timestampMs, timedLines.value, Number(offset.value) || 0)
+    if (!range) {
+        ElMessage.warning('这一行在音频开始前，无法试听')
+        return
+    }
     const version = activeOpen
     const controller = new AbortController()
     audioRequest = controller
@@ -194,9 +223,19 @@ async function previewAt(timestampMs = 0) {
             await nextTick()
         }
         if (version !== activeOpen || controller.signal.aborted || !audio.value) return
-        const seek = Math.max(0, Number(timestampMs) / 1000 + offset.value)
-        if (Number.isFinite(seek)) audio.value.currentTime = seek
-        await audio.value.play()
+        try {
+            await playPreview(range)
+        } catch (failure) {
+            if (controller.signal.aborted || audioUrl.value.startsWith('blob:') ||
+                (!audio.value?.error && failure?.name !== 'NotSupportedError')) throw failure
+
+            const fresh = await getLyricEditor(editor.value.songId)
+            if (version !== activeOpen || controller.signal.aborted || !fresh.previewUrl) return
+            audioUrl.value = fresh.previewUrl
+            await nextTick()
+            if (controller.signal.aborted || !audio.value) return
+            await playPreview(range)
+        }
     } catch (failure) {
         if (!controller.signal.aborted) ElMessage.error(errorMessage(failure, '试听失败'))
     } finally {
@@ -228,11 +267,13 @@ async function loadRecords(kind, nextPage = 1) {
     }
 }
 
-async function edit(action, message) {
+async function edit(action, message, preserveDraft = false) {
     if (saving.value || !editor.value) return
     saving.value = true
     try {
-        useEditor(await action(editor.value))
+        const data = await action(editor.value)
+        if (preserveDraft && data.revision === editor.value.revision) editor.value = data
+        else useEditor(data)
         emit('updated', editor.value.songId)
         ElMessage.success(message)
         if (tab.value !== 'lyrics') await loadRecords(tab.value, page.value)
@@ -252,16 +293,16 @@ function publish() {
 
 async function review(row, approve) {
     try {
-        await ElMessageBox.confirm(approve ? '采纳后将修改该行并发布歌词新版本。' : '驳回该条纠错建议？',
+        await ElMessageBox.confirm(approve ? '采纳后将发布歌词新版本，当前未保存的校对内容将被替换。' : '驳回该条纠错建议？',
             approve ? '采纳纠错' : '驳回纠错', { type: 'warning' })
     } catch { return }
     return edit(({ revision, songId }) =>
-        reviewLyricCorrection(songId, row.id, { revision, approve }), approve ? '纠错已发布' : '纠错已驳回')
+        reviewLyricCorrection(songId, row.id, { revision, approve }), approve ? '纠错已发布' : '纠错已驳回', !approve)
 }
 
 async function restore(row) {
     try {
-        await ElMessageBox.confirm('恢复此版本的歌词与整体偏移，并保存回滚记录。', '回滚歌词', { type: 'warning' })
+        await ElMessageBox.confirm('恢复此版本的歌词与整体偏移，替换当前未保存的校对内容，并保存回滚记录。', '回滚歌词', { type: 'warning' })
     } catch { return }
     return edit(({ revision, songId }) => rollbackLyricVersion(songId, row.id, revision), '歌词已回滚')
 }

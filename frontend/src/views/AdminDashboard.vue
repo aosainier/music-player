@@ -1018,6 +1018,8 @@ const lyricActionLoading = reactive({})
 const ensureLyricDraft = (row) => {
     if (!lyricDrafts[row.songId]) {
         lyricDrafts[row.songId] = {
+            jobId: row.jobId,
+            baseRevision: row.baseRevision,
             lrcContent: row.lrcContent || '',
             lyricOffset: Number(row.lyricOffset ?? 0)
         }
@@ -1027,6 +1029,8 @@ const ensureLyricDraft = (row) => {
 
 const resetLyricDraft = (row) => {
     lyricDrafts[row.songId] = {
+        jobId: row.jobId,
+        baseRevision: row.baseRevision,
         lrcContent: row.lrcContent || '',
         lyricOffset: Number(row.lyricOffset ?? 0)
     }
@@ -1070,6 +1074,8 @@ const loadLyricQueue = async (page = 1) => {
         for (const item of items) {
             if (!lyricDrafts[item.songId]) {
                 lyricDrafts[item.songId] = {
+                    jobId: item.jobId,
+                    baseRevision: item.baseRevision,
                     lrcContent: item.lrcContent || '',
                     lyricOffset: Number(item.lyricOffset ?? 0)
                 }
@@ -1093,6 +1099,8 @@ const handleApproveLyric = async (row) => {
     lyricActionLoading[row.songId] = true
     try {
         await approveLyricReview(row.songId, {
+            jobId: draft.jobId,
+            baseRevision: draft.baseRevision,
             lrcContent: content,
             lyricOffset: Number(draft.lyricOffset ?? 0)
         })

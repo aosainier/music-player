@@ -64,6 +64,10 @@ venv/
 /个人项目深度拓展与业务落地清单（2个月冲刺版）.md
 /docs/module2-e2e-acceptance.md
 /docs/module2-evidence/
+/docs/benchmark/lyric-scheduler-v1.md
+/docs/lyric-editorial.md
+/docs/lyric-scheduler.md
+/docs/lyric-worker-takeover.md
 /tools/e2e-module2.ps1
 /tools/verify-2.3-upload-migration.ps1
 .zcodeignore
