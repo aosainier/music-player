@@ -82,13 +82,14 @@
 import { ref, reactive, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Iphone, Message, Back } from '@element-plus/icons-vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '../components/AuthLayout.vue'
 import ImageCaptcha from '../components/ImageCaptcha.vue'
 import { shouldShowCaptcha, shouldRefreshCaptcha } from '../utils/authErrors'
 import { sendCode, phoneLogin } from '../api/user'
 
 const router = useRouter()
+const route = useRoute()
 
 const phoneLoginForm = reactive({
     phone: '',
@@ -216,7 +217,10 @@ const handleLogin = async () => {
 
 
 
-            router.push('/main')
+            const room = route.query.room
+            router.push(typeof room === 'string' && room
+                ? { name: 'ListeningRoom', query: { code: room } }
+                : '/main')
         } else {
             if (shouldShowCaptcha(result)) loginCaptchaRequired.value = true
             if (shouldRefreshCaptcha(result)) captchaRef.value?.refresh()
@@ -230,7 +234,7 @@ const handleLogin = async () => {
 }
 
 const goLogin = () => {
-    router.push('/login')
+    router.push({ path: '/login', query: { room: route.query.room } })
 }
 
 onUnmounted(() => {

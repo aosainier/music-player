@@ -94,21 +94,21 @@
         <!-- 播放控制 -->
         <div class="player">
             <div class="controls">
-                <PlaybackMode />
+                <PlaybackMode v-if="!roomPlayback" />
                 <button
                     class="control-button"
-                    :disabled="player.queue.length < 2"
+                    :disabled="roomPlayback ? !canControlRoom : player.queue.length < 2"
                     @click="previous"
                     title="上一首"
                 >
                     <PlaybackIcon name="previous" />
                 </button>
-                <button class="play" @click="togglePlay" title="播放 / 暂停">
+                <button class="play" :disabled="roomPlayback && !canControlRoom" @click="togglePlay" title="播放 / 暂停">
                     <PlaybackIcon :name="isPlaying ? 'pause' : 'play'" />
                 </button>
                 <button
                     class="control-button"
-                    :disabled="player.queue.length < 2"
+                    :disabled="roomPlayback ? !canControlRoom : player.queue.length < 2"
                     @click="next"
                     title="下一首"
                 >
@@ -162,6 +162,7 @@ import { handleCoverError } from '../utils/cover'
 import { createPlayReportTracker } from '../utils/playReport'
 import { getSongKey } from '../utils/song'
 import { createPlaybackUrlManager, isLocalMetadataUrl } from '../utils/playbackUrlManager'
+import { roomPlayback, shouldSyncRoomPosition } from '../utils/roomPlayback'
 import {
     player,
     setSong,
@@ -200,6 +201,7 @@ watch(
 
 const emit = defineEmits(['open-lyric', 'open-comments'])
 const audio = ref(null)
+const canControlRoom = computed(() => roomPlayback.value?.isHost && roomPlayback.value?.connected)
 
 // 直接使用全局 player 状态
 const currentSong = computed(() => player.song)
@@ -293,21 +295,24 @@ const handleProgressMouseMove = (event) => {
     if (!duration.value || !progressBar.value) return
     hoverRatio.value = ratioFromEvent(event)
     showProgressTime.value = true
-    if (isScrubbing.value) seekToRatio(hoverRatio.value)
+    if (isScrubbing.value && !roomPlayback.value) seekToRatio(hoverRatio.value)
 }
 
 const startScrub = (event) => {
-    if (!duration.value || !progressBar.value) return
+    if (!duration.value || !progressBar.value || (roomPlayback.value && !canControlRoom.value)) return
     suspendPlaybackReport()
     isScrubbing.value = true
     hoverRatio.value = ratioFromEvent(event)
-    seekToRatio(hoverRatio.value)
+    if (!roomPlayback.value) seekToRatio(hoverRatio.value)
     window.addEventListener('mousemove', handleProgressMouseMove)
     window.addEventListener('mouseup', stopScrub)
     window.addEventListener('blur', stopScrub)
 }
 
-const stopScrub = () => {
+const stopScrub = (event) => {
+    if (event?.type === 'mouseup' && isScrubbing.value && canControlRoom.value) {
+        roomPlayback.value.seek(hoverRatio.value * duration.value)
+    }
     isScrubbing.value = false
     showProgressTime.value = false
     window.removeEventListener('mousemove', handleProgressMouseMove)
@@ -324,6 +329,15 @@ const playNewSong = (event) => {
     const song = event.detail?.song ?? event.detail
     if (!song || (song.id == null && song.songId == null && !song.url)) {
         ElMessage.error('当前歌曲缺少音频地址，无法播放')
+        return
+    }
+    if (roomPlayback.value) {
+        const queued = roomPlayback.value.snapshot.queue.find((track) => trackKey(track) === trackKey(song))
+        if (canControlRoom.value && queued) {
+            roomPlayback.value.play(queued)
+        } else {
+            ElMessage.info('请在一起听歌页面选择房间队列中的歌曲')
+        }
         return
     }
     setQueue(song, event.detail.queue)
@@ -381,7 +395,7 @@ const handleAudioError = async () => {
     }
 }
 
-const playTrack = async (song, announce = false) => {
+const playTrack = async (song, announce = false, autoplay = true) => {
     stopPlaybackReport()
     if (isScrubbing.value) stopScrub()
     playbackReport.reset(getReportSongId(song))
@@ -432,6 +446,7 @@ const playTrack = async (song, announce = false) => {
     await nextTick()
     if (version !== playVersion || !audio.value) return
     audio.value.load()
+    if (!autoplay) return
 
     try {
         await audio.value.play()
@@ -519,7 +534,15 @@ const handlePause = () => {
 }
 const handleTogglePlay = () => togglePlay()
 
-const togglePlay = async () => {
+const togglePlay = () => {
+    if (roomPlayback.value) {
+        if (canControlRoom.value) roomPlayback.value.toggle()
+        return
+    }
+    return toggleLocalPlay()
+}
+
+const toggleLocalPlay = async (roomTarget = null) => {
     if (!audio.value || (currentSong.value.id == null && !resolvedPlayUrl.value)) return
 
     if (audio.value.paused) {
@@ -555,6 +578,8 @@ const togglePlay = async () => {
             if (version !== playVersion || !audio.value) return
             audio.value.load()
         }
+        if (roomTarget && (!roomPlayback.value?.snapshot.playing ||
+            trackKey(roomPlayback.value.song ?? {}) !== trackKey(currentSong.value))) return
         try {
             await audio.value.play()
             if (version === playVersion && !audio.value?.error) {
@@ -595,8 +620,11 @@ const updateTime = () => {
 const loaded = () => {
     if (!audio.value) return
     setDuration(audio.value.duration)
-    if (resumeTime > 0 && Number.isFinite(audio.value.duration)) {
-        const restored = resumeTime < audio.value.duration ? resumeTime : 0
+    const room = roomPlayback.value
+    if ((room?.song || resumeTime > 0) && Number.isFinite(audio.value.duration)) {
+        const restored = room?.song && trackKey(room.song) === trackKey(currentSong.value)
+            ? Math.min(room.position(), audio.value.duration)
+            : resumeTime < audio.value.duration ? resumeTime : 0
         suspendPlaybackReport()
         audio.value.currentTime = restored
         setCurrentTime(restored)
@@ -609,6 +637,10 @@ const handleEnded = () => {
     playbackReport.reset(null)
     setPlaying(false)
     setCurrentTime(0)
+    if (roomPlayback.value) {
+        if (canControlRoom.value && roomPlayback.value.snapshot.playing) roomPlayback.value.step(1, true)
+        return
+    }
     changeTrack(1, true)
 }
 
@@ -637,7 +669,7 @@ async function changeTrack(direction, ended = false) {
                 // 收藏暂时不可用时，仍可在当前队列内随机切歌。
             }
         }
-        if (change !== changeVersion || version !== playVersion || mode !== player.mode) return
+        if (change !== changeVersion || version !== playVersion || mode !== player.mode || roomPlayback.value) return
         await playTrack(pool[Math.floor(Math.random() * pool.length)])
         return
     }
@@ -647,8 +679,15 @@ async function changeTrack(direction, ended = false) {
     await playTrack(queue[(target + queue.length) % queue.length])
 }
 
-const previous = () => changeTrack(-1)
-const next = () => changeTrack(1)
+const stepTrack = (direction) => {
+    if (roomPlayback.value) {
+        if (canControlRoom.value) roomPlayback.value.step(direction)
+        return
+    }
+    return changeTrack(direction)
+}
+const previous = () => stepTrack(-1)
+const next = () => stepTrack(1)
 
 const openLyric = () => {
     emit('open-lyric', { ...currentSong.value })
@@ -701,6 +740,10 @@ const handleSeekAudio = (event) => {
     if (!maxTime) return
 
     const targetTime = Math.max(0, Math.min(time, maxTime))
+    if (roomPlayback.value) {
+        if (canControlRoom.value) roomPlayback.value.seek(targetTime, event.detail?.play)
+        return
+    }
 
     if (targetTime !== audio.value.currentTime) {
         suspendPlaybackReport()
@@ -711,6 +754,80 @@ const handleSeekAudio = (event) => {
     // 立即同步全局状态
     setCurrentTime(targetTime)
 }
+
+let syncingRoom = false
+let appliedRoom = null
+let lastRoomPlayback = ''
+let lastRoomQueue = null
+
+async function syncRoomAudio() {
+    if (syncingRoom || !audio.value) return
+    syncingRoom = true
+    try {
+        while (roomPlayback.value && roomPlayback.value !== appliedRoom) {
+            const target = roomPlayback.value
+            const { snapshot, song } = target
+            appliedRoom = target
+            if (snapshot.queue !== lastRoomQueue) {
+                setQueue(song, snapshot.queue)
+                lastRoomQueue = snapshot.queue
+            }
+            if (!song) {
+                ++playVersion
+                audio.value.pause()
+                continue
+            }
+            const fingerprint = JSON.stringify([snapshot.code, snapshot.songId, snapshot.playing, snapshot.position, snapshot.updatedAt])
+            const playbackChanged = fingerprint !== lastRoomPlayback
+            if (trackKey(song) !== trackKey(player.song) || !player.playUrl) {
+                audio.value.pause()
+                await playTrack(song, false, false)
+            }
+            if (!roomPlayback.value || !audio.value || !player.playUrl) continue
+            if (roomPlayback.value !== target) continue
+            lastRoomPlayback = fingerprint
+
+            const media = audio.value
+            const expected = target.position()
+            const seekTarget = Number.isFinite(media.duration) ? Math.min(expected, media.duration) : expected
+            if (Number.isFinite(media.duration)) {
+                if (shouldSyncRoomPosition(media.currentTime, seekTarget, playbackChanged || target.force)) {
+                    suspendPlaybackReport()
+                    media.currentTime = seekTarget
+                    setCurrentTime(seekTarget)
+                }
+            } else {
+                resumeTime = seekTarget
+            }
+            if (!snapshot.playing) {
+                media.pause()
+            } else if (media.paused && (playbackChanged || target.force) &&
+                (!Number.isFinite(media.duration) || seekTarget < media.duration)) {
+                toggleLocalPlay(target)
+            }
+        }
+    } finally {
+        syncingRoom = false
+    }
+}
+
+watch(roomPlayback, (target, previous) => {
+    if (!target) {
+        ++playVersion
+        urlManager.cancel()
+        audio.value?.pause()
+        appliedRoom = null
+        lastRoomPlayback = ''
+        lastRoomQueue = null
+    } else {
+        if (!previous) {
+            ++playVersion
+            urlManager.cancel()
+            audio.value?.pause()
+        }
+        syncRoomAudio()
+    }
+}, { flush: 'sync' })
 </script>
 
 <style scoped>

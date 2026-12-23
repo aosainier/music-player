@@ -87,6 +87,11 @@ const routes = [
                 path: 'ranking',
                 component: () => import('../views/RankCenter.vue')
             },
+            {
+                path: 'listening-room',
+                name: 'ListeningRoom',
+                component: () => import('../views/ListeningRoom.vue')
+            },
 
             {
                 path: 'listening-report',
@@ -187,7 +192,11 @@ router.beforeEach(async (to) => {
     const token = localStorage.getItem('token')
 
     if (to.path.startsWith('/main')) {
-        if (!token) return '/login'
+        if (!token) {
+            return to.name === 'ListeningRoom' && typeof to.query.code === 'string'
+                ? { path: '/login', query: { room: to.query.code } }
+                : '/login'
+        }
 
         if (!currentProfile.value?.role) {
             try {

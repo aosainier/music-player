@@ -32,10 +32,10 @@
 | 模块 | 工程实现 |
 | --- | --- |
 | **AI 同步歌词与版本管理** | MySQL 租约与 Execution Token 保护任务写回。可启用 MySQL Outbox 和 RabbitMQ 驱动多个 Python Worker，并追踪任务阶段。支持单行试听、用户纠错、人工审核和可追溯回滚。 |
-| **多标签安全会话** | 前端基于 Web Locks API 串行协调同源多标签 Token 刷新，写回前核对账号与代际；后端在数据库行锁事务内轮换 Access/Refresh Token，保留 30s 宽限期防并发误杀与旧代重放。 |
+| **实时一起听歌** | 邀请码和链接加入房间，共享队列与聊天。WebSocket 广播带时间戳的播放状态，成员按心跳往返耗时校准进度。Redis 保存房间快照并跨实例转发，支持断线恢复与房主交接。 |
 | **有效播放、推荐与主题歌单** | 有效播放上报使用事件幂等和 5 分钟去重，提交后更新 Redis 多维榜单。每日推荐融合播放、收藏与 ItemCF，相似歌曲支持 BGE 语义匹配。自然语言解析语种、节奏、场景和情绪后，可将结果保存为私有歌单。 |
 | **MinIO 预签名直传与存储隔离** | 大音频经预签名 PUT 直传私有桶，服务端以 `statObject`、文件头魔数与 `jaudiotagger` 校验完整性；提交时按归属与 ETag 条件复制至隔离前缀 `songs/`，播放统一签发 15 分钟预签名 GET URL。 |
-| **多角色权限与风控审计闭环** | 支持 `USER` / `CREATOR` / `ADMIN` 动态路由与 RBAC 鉴权；将审核（`audit_status`）、作者主动上下架（`publish_status`）与违规封禁（`moderation_status`）解耦，封禁/解封与审核变更同事务落库 `audit_log`。 |
+| **多角色权限与风控审计闭环** | 支持 `USER` / `CREATOR` / `ADMIN` 动态路由与 RBAC 鉴权；将审核（`audit_status`）、作者主动上下架（`publish_status`）与违规封禁（`moderation_status`）解耦，封禁/解封与审核变更同事务落库 `audit_log`。通过 Web Locks 和数据库行锁协调多标签会话刷新。 |
 
 ---
 
@@ -43,7 +43,7 @@
 
 ```mermaid
 flowchart LR
-  Browser["Vue 3 播放器"] -->|"/api 和 /uploads"| Gateway["Vite 代理 / Nginx"]
+  Browser["Vue 3 播放器"] -->|"/api · /uploads · /ws/rooms"| Gateway["Vite 代理 / Nginx"]
   Browser -->|"预签名 PUT/GET"| MinIO[("MinIO 对象存储")]
   Gateway --> Spring["Spring Boot"]
   Spring --> MySQL[("MySQL")]
@@ -187,6 +187,8 @@ music-player/
    ```
 
    打开 `http://localhost:5173` 注册账号即可体验。将自备测试音频保存至 `uploads/music/test.mp3`（可选同名 `test.lrc`）可试听默认曲目。
+
+登录后从左侧「一起听歌」创建房间，并分享邀请码或邀请链接。多后端实例需共用 Redis。Vite 和 [Nginx 示例](tools/nginx-local.conf) 已配置 `/ws/rooms` 的 WebSocket 转发。
 
 <details>
 <summary>进阶配置：AI 歌词、音乐推荐、测试与存储迁移</summary>

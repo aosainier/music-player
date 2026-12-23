@@ -102,7 +102,7 @@
 import { ref, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Headset, Iphone, UserFilled } from '@element-plus/icons-vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '../components/AuthLayout.vue'
 import ImageCaptcha from '../components/ImageCaptcha.vue'
 import { shouldShowCaptcha, shouldRefreshCaptcha } from '../utils/authErrors'
@@ -113,6 +113,7 @@ const captchaRef = ref(null)
 const captchaBusy = ref(false)
 const captchaRequired = ref(false)
 const router = useRouter()
+const route = useRoute()
 
 // ============================
 // 表单数据 & 状态
@@ -195,7 +196,10 @@ const handleLogin = async () => {
 
             ElMessage.success('登录成功！')
 
-            await router.push('/main/home')
+            const room = route.query.room
+            await router.push(typeof room === 'string' && room
+                ? { name: 'ListeningRoom', query: { code: room } }
+                : '/main/home')
         } else {
             if (shouldShowCaptcha(result)) captchaRequired.value = true
             if (shouldRefreshCaptcha(result)) captchaRef.value?.refresh()
@@ -214,11 +218,11 @@ const handleLogin = async () => {
 // 快捷跳转
 // ============================
 const goPhoneLogin = () => {
-    router.push('/phone-login')
+    router.push({ path: '/phone-login', query: { room: route.query.room } })
 }
 
 const goRegister = () => {
-    router.push('/register')
+    router.push({ path: '/register', query: { room: route.query.room } })
 }
 </script>
 

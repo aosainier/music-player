@@ -30,6 +30,10 @@ export default defineConfig(({ mode }) => {
         '/uploads': {
           target: backendOrigin,
           changeOrigin: true
+        },
+        '/ws/rooms': {
+          target: backendOrigin,
+          ws: true
         }
       }
     }

@@ -22,6 +22,9 @@
                     <el-menu-item index="/main/ranking"
                         ><el-icon><Trophy /></el-icon><span>榜单中心</span></el-menu-item
                     >
+                    <el-menu-item index="/main/listening-room"
+                        ><el-icon><UserFilled /></el-icon><span>一起听歌</span></el-menu-item
+                    >
                 </el-menu-item-group>
                 <el-menu-item-group title="我的音乐">
                     <el-menu-item index="/main/favorites"
@@ -75,6 +78,7 @@ import {
     Collection,
     MagicStick,
     Trophy,
+    UserFilled,
     Clock,
     DataAnalysis,
     Warning,

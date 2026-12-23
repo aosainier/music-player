@@ -94,7 +94,7 @@ import { ElMessage } from 'element-plus'
 
 import { User, Lock, UserFilled } from '@element-plus/icons-vue'
 
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import AuthLayout from '../components/AuthLayout.vue'
 import ImageCaptcha from '../components/ImageCaptcha.vue'
@@ -108,6 +108,7 @@ const captchaRef = ref(null)
 const captchaBusy = ref(false)
 const captchaRequired = ref(true)
 const router = useRouter()
+const route = useRoute()
 
 // 注册表单数据
 const registerForm = reactive({
@@ -202,7 +203,7 @@ const handleRegister = async () => {
         ElMessage.success('注册成功！')
 
         // 5. 跳转到登录页面
-        router.push('/login')
+        router.push({ path: '/login', query: { room: route.query.room } })
     } catch (error) {
         // 6. 注册失败
         ElMessage.error(error.response?.data?.message || '注册失败')
@@ -214,7 +215,7 @@ const handleRegister = async () => {
 
 // 返回登录页面
 const goLogin = () => {
-    router.push('/login')
+    router.push({ path: '/login', query: { room: route.query.room } })
 }
 </script>
 
