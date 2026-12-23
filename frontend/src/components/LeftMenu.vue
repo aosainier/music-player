@@ -16,6 +16,9 @@
                     <el-menu-item index="/main/playlists"
                         ><el-icon><Collection /></el-icon><span>歌单</span></el-menu-item
                     >
+                    <el-menu-item index="/main/theme-playlists"
+                        ><el-icon><MagicStick /></el-icon><span>AI 主题歌单</span></el-menu-item
+                    >
                     <el-menu-item index="/main/ranking"
                         ><el-icon><Trophy /></el-icon><span>榜单中心</span></el-menu-item
                     >
@@ -70,6 +73,7 @@ import {
     House,
     Headset,
     Collection,
+    MagicStick,
     Trophy,
     Clock,
     DataAnalysis,

@@ -27,7 +27,10 @@ function isPublicRead(config) {
     const path = (config.url || '').split('?')[0]
     return (
         (config.method || 'get').toLowerCase() === 'get' &&
-        (path === '/rank/list' || /^\/(songs|playlists|captcha)(?:\/|$)/.test(path))
+        (path === '/rank/list' ||
+            path === '/recommendations/daily' ||
+            /^\/recommendations\/similar\/\d+$/.test(path) ||
+            /^\/(songs|playlists|captcha)(?:\/|$)/.test(path))
     )
 }
 

@@ -61,6 +61,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/songs/*/lyric/refresh").authenticated()
                         .requestMatchers(HttpMethod.POST, "/play/report").permitAll()
                         .requestMatchers(HttpMethod.GET, "/rank/list").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/recommendations/daily", "/recommendations/similar/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/creator/apply").authenticated()
                         .requestMatchers(HttpMethod.GET, "/creator/apply/status").authenticated()
                         .requestMatchers(HttpMethod.POST, "/report").authenticated()

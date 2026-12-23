@@ -33,7 +33,7 @@
 | --- | --- |
 | **AI 同步歌词与版本管理** | MySQL 租约与 Execution Token 保护任务写回。可启用 MySQL Outbox 和 RabbitMQ 驱动多个 Python Worker，并追踪任务阶段。支持单行试听、用户纠错、人工审核和可追溯回滚。 |
 | **多标签安全会话** | 前端基于 Web Locks API 串行协调同源多标签 Token 刷新，写回前核对账号与代际；后端在数据库行锁事务内轮换 Access/Refresh Token，保留 30s 宽限期防并发误杀与旧代重放。 |
-| **有效播放与 Redis 多维榜单** | 按有效播放规则（≥30s 或短音频 ≥50%）结合 `event_id` 幂等与 5 分钟防刷去重；事务提交后异步更新 Redis ZSet 日/周/月/飙升榜，支持每日汇总与历史日榜手工重建。 |
+| **有效播放、推荐与主题歌单** | 有效播放上报使用事件幂等和 5 分钟去重，提交后更新 Redis 多维榜单。每日推荐融合播放、收藏与 ItemCF，相似歌曲支持 BGE 语义匹配。自然语言解析语种、节奏、场景和情绪后，可将结果保存为私有歌单。 |
 | **MinIO 预签名直传与存储隔离** | 大音频经预签名 PUT 直传私有桶，服务端以 `statObject`、文件头魔数与 `jaudiotagger` 校验完整性；提交时按归属与 ETag 条件复制至隔离前缀 `songs/`，播放统一签发 15 分钟预签名 GET URL。 |
 | **多角色权限与风控审计闭环** | 支持 `USER` / `CREATOR` / `ADMIN` 动态路由与 RBAC 鉴权；将审核（`audit_status`）、作者主动上下架（`publish_status`）与违规封禁（`moderation_status`）解耦，封禁/解封与审核变更同事务落库 `audit_log`。 |
 
@@ -52,6 +52,8 @@ flowchart LR
   Spring --> Uploads["历史本地 uploads"]
   Spring -->|"可选 Outbox 投递"| RabbitMQ[("RabbitMQ")]
   RabbitMQ -->|"并发消费"| Spring
+  Spring -->|"可选语义检索"| BGE["本地 BGE 检索"]
+  BGE --> MySQL
   Spring -->|"子进程与 JSON"| Worker["whisper/lyric_job.py"]
   Worker --> Core["alignment-service/align.py"]
   Core --> Media["FFmpeg / faster-whisper"]
@@ -156,6 +158,7 @@ music-player/
 ├── frontend/               # Vue 3 + Element Plus 前端工程
 ├── whisper/                # Python 歌词任务入口
 ├── alignment-service/      # 音频预处理与 faster-whisper 时间轴对齐实现
+├── recommendation/         # ItemCF、BGE 索引与主题搜索服务
 ├── docs/benchmark/         # k6 压测脚本与完整压测报告
 └── docker-compose*.yml     # MinIO 与可选 RabbitMQ 编排
 ```
@@ -186,7 +189,7 @@ music-player/
    打开 `http://localhost:5173` 注册账号即可体验。将自备测试音频保存至 `uploads/music/test.mp3`（可选同名 `test.lrc`）可试听默认曲目。
 
 <details>
-<summary>进阶配置：启用 AI 歌词识别、运行测试与历史存储迁移</summary>
+<summary>进阶配置：AI 歌词、音乐推荐、测试与存储迁移</summary>
 
 #### 启用 AI 歌词识别
 
@@ -232,6 +235,21 @@ $env:RUN_MYSQL_LYRIC_TEST = 'true'
 $env:RUN_RABBIT_LYRIC_TEST = 'true'
 .\mvnw.cmd -Dtest=LyricJobDatabaseTest test
 ```
+
+#### 音乐推荐与 AI 主题歌单
+
+登录后可从首页查看每日推荐、从歌曲详情查看相似歌曲，或从侧栏进入「AI 主题歌单」生成、试听和保存。已有 MySQL 库先执行 [私有主题歌单迁移](src/main/resources/db/migrations/20261225_user_theme_playlist.sql)，全新安装使用完整初始化 SQL。
+
+启用离线 ItemCF、BGE 语义索引和在线语义检索时，将 `RECOMMEND_MYSQL_HOST`、`RECOMMEND_MYSQL_PORT`、`RECOMMEND_MYSQL_DATABASE`、`RECOMMEND_MYSQL_USER`、`RECOMMEND_MYSQL_PASSWORD` 指向应用的曲库，同时配置 `RECOMMEND_REDIS_HOST`、`RECOMMEND_REDIS_PORT` 和需要的 Redis 凭据。在项目根目录使用 Python 3.10 或兼容版本运行：
+
+```powershell
+python -m pip install -r recommendation/requirements.txt
+python -m recommendation.build_index itemcf
+python -m recommendation.build_index semantic
+python -m uvicorn recommendation.semantic_search:app --host 127.0.0.1 --port 8002 --no-access-log
+```
+
+在 Java 应用的 `.env` 设置 `RECOMMENDATION_SEMANTIC_URL=http://127.0.0.1:8002/search` 后重启应用。语义服务暂不可用时按曲库线索筛选。离线索引默认有效 48 小时，可通过 [刷新脚本](tools/recommendation-refresh.ps1) 的 `-Mode all -IntervalMinutes 1440` 参数每日更新。Python 回归可运行 `python -m unittest discover -s recommendation`。
 
 #### 历史本地存储迁移至 MinIO
 

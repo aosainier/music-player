@@ -11,8 +11,8 @@ export function getSongs() {
 }
 
 /** 单曲详情 */
-export function getSongById(id) {
-    return request.get(`/songs/${id}`).then((res) => withCover(unwrapResponse(res) ?? null))
+export function getSongById(id, { signal } = {}) {
+    return request.get(`/songs/${id}`, { signal }).then((res) => withCover(unwrapResponse(res) ?? null))
 }
 
 /** 获取歌曲可播放地址（支持私有 MinIO 临时预签名 URL 与本地静态路径） */

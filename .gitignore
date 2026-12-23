@@ -50,6 +50,7 @@ application-local.properties
 __pycache__/
 *.py[cod]
 .venv/
+.venv-recommendation/
 venv/
 .pytest_cache/
 /result.json
@@ -68,6 +69,8 @@ venv/
 /docs/lyric-editorial.md
 /docs/lyric-scheduler.md
 /docs/lyric-worker-takeover.md
+/docs/recommendation.md
+/docs/theme-playlists.md
 /tools/e2e-module2.ps1
 /tools/verify-2.3-upload-migration.ps1
 .zcodeignore

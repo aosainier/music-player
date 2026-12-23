@@ -55,6 +55,7 @@ const routes = [
 
         children: [
             { path: 'search', component: () => import('../views/SearchResults.vue') },
+            { path: 'theme-playlists', component: () => import('../views/ThemePlaylists.vue') },
             { path: 'favorites', component: () => import('../views/MyMusic.vue') },
             { path: 'recent', component: () => import('../views/MyMusic.vue') },
             // /main

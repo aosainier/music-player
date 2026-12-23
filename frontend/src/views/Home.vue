@@ -20,6 +20,8 @@
             </div>
         </section>
 
+        <RecommendationSection class="section" />
+
         <!-- 推荐歌单 -->
         <section class="section">
             <div class="section-title">
@@ -121,6 +123,7 @@ import { getSongKey } from '../utils/song'
 import { handleCoverError } from '../utils/cover'
 import { getSongs, getRanking } from '../api/song'
 import { getPlaylists } from '../api/playlist'
+import RecommendationSection from '../components/RecommendationSection.vue'
 import defaultCover from '../assets/default.jpg'
 
 const router = useRouter()

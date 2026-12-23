@@ -6,9 +6,9 @@
             ← 返回
         </div>
 
-        <!-- 歌曲不存在 -->
-        <div v-if="!song" class="not-found">
-            <h2>歌曲不存在</h2>
+        <el-skeleton v-if="loading" :rows="4" animated />
+        <div v-else-if="!song" class="not-found">
+            <h2>{{ loadError || '歌曲不存在' }}</h2>
             <button @click="goBack">
                 返回
             </button>
@@ -76,6 +76,7 @@
 
             </div>
 
+            <RecommendationSection v-if="song.id != null" :song-id="song.id" class="description" />
         </div>
 
         <ContentReportDialog ref="reportDialog" />
@@ -83,7 +84,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { requestPlaySong } from '../utils/player'
 import { getSongById } from '../api/song'
@@ -91,6 +92,7 @@ import { formatDuration } from '../utils/format'
 import defaultCover from '../assets/default.jpg'
 import { handleCoverError } from '../utils/cover'
 import ContentReportDialog from '../components/ContentReportDialog.vue'
+import RecommendationSection from '../components/RecommendationSection.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -98,13 +100,26 @@ const route = useRoute()
 // 从接口获取歌曲
 const song = ref(null)
 const reportDialog = ref(null)
+const loading = ref(false)
+const loadError = ref('')
 
-onMounted(async () => {
-    const songId = Number(route.params.id)
-    if (songId) {
-        song.value = await getSongById(songId)
+watch(() => route.params.id, async (id, _previous, onCleanup) => {
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    song.value = null
+    loadError.value = ''
+    loading.value = /^\d+$/.test(id ?? '')
+    if (!loading.value) return
+
+    try {
+        const data = await getSongById(id, { signal: controller.signal })
+        if (!controller.signal.aborted) song.value = data
+    } catch (error) {
+        if (!controller.signal.aborted && error.response?.status !== 404) loadError.value = '歌曲加载失败'
+    } finally {
+        if (!controller.signal.aborted) loading.value = false
     }
-})
+}, { immediate: true })
 
 /** 通知 PlayerBar 播放歌曲 */
 const playSong = () => {

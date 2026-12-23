@@ -46,6 +46,10 @@ auth:
     enabled: ${AUTH_ROLE_CACHE_ENABLED:false}
     ttl-seconds: ${AUTH_ROLE_CACHE_TTL_SECONDS:30}
 
+# Optional local semantic search service used by theme recommendations.
+recommendation:
+  semantic-url: ${RECOMMENDATION_SEMANTIC_URL:}
+
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
   configuration:
