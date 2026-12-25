@@ -13,7 +13,7 @@
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-4.1-FF6600?style=flat-square&logo=rabbitmq&logoColor=white)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey?style=flat-square)
 
-[界面演示](#界面演示) · [核心亮点](#核心亮点) · [系统架构](#系统架构) · [性能与质量](#性能与质量) · [快速启动](#快速启动)
+[界面演示](#界面演示) · [核心亮点](#核心亮点) · [系统架构](#系统架构) · [技术难点](docs/technical-deep-dive.md) · [性能与质量](#性能与质量) · [快速启动](#快速启动)
 
 </div>
 
@@ -36,6 +36,8 @@
 | **有效播放、推荐与主题歌单** | 有效播放上报使用事件幂等和 5 分钟去重，提交后更新 Redis 多维榜单。每日推荐融合播放、收藏与 ItemCF，相似歌曲支持 BGE 语义匹配。自然语言解析语种、节奏、场景和情绪后，可将结果保存为私有歌单。 |
 | **MinIO 预签名直传与存储隔离** | 大音频经预签名 PUT 直传私有桶，服务端以 `statObject`、文件头魔数与 `jaudiotagger` 校验完整性；提交时按归属与 ETag 条件复制至隔离前缀 `songs/`，播放统一签发 15 分钟预签名 GET URL。 |
 | **多角色权限与风控审计闭环** | 支持 `USER` / `CREATOR` / `ADMIN` 动态路由与 RBAC 鉴权；将审核（`audit_status`）、作者主动上下架（`publish_status`）与违规封禁（`moderation_status`）解耦，封禁/解封与审核变更同事务落库 `audit_log`。通过 Web Locks 和数据库行锁协调多标签会话刷新。 |
+
+> 深入设计权衡与边界分析见：[《music-player 技术难点与解决方案》](docs/technical-deep-dive.md)。
 
 ---
 
@@ -120,6 +122,32 @@ sequenceDiagram
   API->>DB: 条件更新为 NORMAL/PENDING/OFFLINE + 写 audit_log
   Admin->>API: POST /admin/songs/{id}/audit(approved=true)
   API->>DB: 复审通过恢复公开播放 + 写 audit_log
+```
+
+</details>
+
+<details>
+<summary>展开核心数据库 ER 图</summary>
+
+```mermaid
+erDiagram
+  user ||--o{ user_session : "登录会话"
+  user ||--o{ creator_application : "入驻申请"
+  user ||--o{ song : "创作"
+  user ||--o{ file_upload_record : "预签名上传"
+  song ||--o| song_lyric : "当前歌词"
+  song ||--o{ song_lyric_job : "异步转写任务"
+  song ||--o{ lyric_version : "历史版本"
+  song ||--o{ lyric_correction : "单行纠错"
+  song ||--o{ song_play_event : "有效播放幂等明细"
+  song ||--o{ song_play_daily_stats : "每日播放汇总"
+  song ||--o{ content_report : "举报记录"
+  user ||--o{ audit_log : "风控审计"
+  playlist ||--o{ playlist_song : "包含"
+  song ||--o{ playlist_song : "关联"
+  user ||--o{ user_theme_playlist : "私有主题歌单"
+  user_theme_playlist ||--o{ user_theme_playlist_song : "包含"
+  song ||--o{ user_theme_playlist_song : "关联"
 ```
 
 </details>
