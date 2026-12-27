@@ -55,13 +55,14 @@
     </select>
 
     <select id="selectHistory" resultMap="historyItem">
-        SELECT history.id, history.song_id, s.name, s.artist, s.cover, history.created_at, history.play_duration
+        SELECT history.id, history.song_id, s.name, s.artist, s.cover, history.created_at,
+               GREATEST(history.play_duration, COALESCE(ps.play_duration, 0)) AS play_duration
         FROM (
             <choose>
                 <when test="deduplicate">
-                    SELECT id, song_id, created_at, play_duration
+                    SELECT id, event_id, song_id, created_at, play_duration
                     FROM (
-                        SELECT id, song_id, created_at, play_duration,
+                        SELECT id, event_id, song_id, created_at, play_duration,
                                ROW_NUMBER() OVER (PARTITION BY song_id ORDER BY created_at DESC, id DESC) AS play_rank
                         FROM song_play_event
                         WHERE user_id = #{userId}
@@ -69,7 +70,7 @@
                     WHERE play_rank = 1
                 </when>
                 <otherwise>
-                    SELECT id, song_id, created_at, play_duration
+                    SELECT id, event_id, song_id, created_at, play_duration
                     FROM song_play_event
                     WHERE user_id = #{userId}
                 </otherwise>
@@ -77,14 +78,22 @@
             ORDER BY created_at DESC, id DESC
             LIMIT #{limit} OFFSET #{offset}
         ) AS history
+        LEFT JOIN song_play_session ps
+               ON ps.user_id = #{userId} AND ps.event_id = history.event_id AND ps.song_id = history.song_id
         LEFT JOIN song s ON s.id = history.song_id
         ORDER BY history.created_at DESC, history.id DESC
     </select>
 
     <select id="selectListeningTotals" resultMap="listeningTotals">
-        SELECT COUNT(*) AS total_play_count, COALESCE(SUM(play_duration), 0) AS total_duration_seconds
-        FROM song_play_event
-        WHERE user_id = #{userId}
+        <!-- 统计所有会话时长。有效播放事件只补齐旧记录或进度尚未上报的秒数。 -->
+        SELECT COUNT(*) AS total_play_count,
+               (SELECT COALESCE(SUM(play_duration), 0) FROM song_play_session WHERE user_id = #{userId})
+               + COALESCE(SUM(GREATEST(e.play_duration - COALESCE(ps.play_duration, 0), 0)), 0)
+                 AS total_duration_seconds
+        FROM song_play_event e
+        LEFT JOIN song_play_session ps
+               ON ps.user_id = e.user_id AND ps.event_id = e.event_id AND ps.song_id = e.song_id
+        WHERE e.user_id = #{userId}
     </select>
 
     <select id="selectTopArtists" resultMap="topArtist">

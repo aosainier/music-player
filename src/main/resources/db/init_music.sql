@@ -199,6 +199,37 @@ CREATE TABLE IF NOT EXISTS song_play_event (
     KEY idx_song_play_event_created_song (created_at, song_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='有效播放事件明细';
 
+CREATE TABLE IF NOT EXISTS song_play_session (
+    user_id BIGINT NOT NULL COMMENT '登录用户ID',
+    event_id VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '同一次播放与有效播放事件共用的标识',
+    song_id BIGINT NOT NULL COMMENT '歌曲ID',
+    play_duration INT NOT NULL COMMENT '本次播放累计收听秒数',
+    created_at DATETIME NOT NULL COMMENT '首次收到进度的时间',
+    updated_at DATETIME NOT NULL COMMENT '累计收听时长最近增加的时间',
+    PRIMARY KEY (user_id, event_id),
+    KEY idx_song_play_session_user_created (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='个人听歌时长会话';
+
+CREATE TABLE IF NOT EXISTS song_play_hour (
+    user_id BIGINT NOT NULL COMMENT '登录用户ID',
+    event_id VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '播放会话标识',
+    song_id BIGINT NOT NULL COMMENT '歌曲ID',
+    hour_start DATETIME NOT NULL COMMENT '收听所在小时的整点（北京时间）',
+    play_duration INT NOT NULL COMMENT '本次会话在该小时内的累计收听秒数',
+    last_played_at DATETIME(3) NOT NULL COMMENT '该小时内最后一次收听采样时间（北京时间）',
+    PRIMARY KEY (user_id, event_id, hour_start),
+    KEY idx_song_play_hour_user_start (user_id, hour_start)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='播放会话分小时收听明细';
+
+CREATE TABLE IF NOT EXISTS annual_listening_report (
+    user_id BIGINT NOT NULL COMMENT '登录用户ID',
+    report_year SMALLINT NOT NULL COMMENT '北京时间自然年',
+    report_version INT NOT NULL COMMENT '统计口径及报告结构版本',
+    report_json JSON DEFAULT NULL COMMENT '年度报告，事务内占位时为空',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (user_id, report_year, report_version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户年度听歌报告快照';
+
 CREATE TABLE IF NOT EXISTS song_play_daily_stats (
     id BIGINT NOT NULL AUTO_INCREMENT,
     stat_date DATE NOT NULL COMMENT '统计日期',

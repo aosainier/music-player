@@ -1,6 +1,14 @@
 import request from './request'
 import { unwrapResponse } from './response'
 
+export function getAnnualReport(year, { signal } = {}) {
+    return request.get('/user/annual-report', { params: { year }, signal }).then(unwrapResponse)
+}
+
+export function rebuildAnnualReport(year, { signal } = {}) {
+    return request.post('/user/annual-report/rebuild', null, { params: { year }, signal }).then(unwrapResponse)
+}
+
 export function getListeningReport({ signal } = {}) {
     return request.get('/user/listening-report', { signal }).then(unwrapResponse)
 }

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import request from './request'
+import { flushBeforeAccountChange } from '../utils/playReport'
 import { cacheUserProfile, clearUserProfile, restoreUserProfile } from '../utils/userProfile'
 import {
     currentSession,
@@ -103,8 +104,9 @@ export function refreshCurrentSession(expected, rejectedAccess) {
     })
 }
 
-export function switchAccountSession(userId) {
+export async function switchAccountSession(userId) {
     const expected = currentSession()
+    await flushBeforeAccountChange()
     const targetAccount = () => cachedAccounts().find((account) => String(account.userId) === String(userId))
     return withSessionLock(async () => {
         if (!sameAuthContext(expected, currentSession())) throw new Error('登录状态已变化，请重新选择账号')
@@ -185,8 +187,9 @@ export function uploadAvatar(file) {
     })
 }
 
-export function logout() {
+export async function logout() {
     const expected = currentSession()
+    await flushBeforeAccountChange()
     return withSessionLock(async () => {
         const current = currentSession()
         if (!sameSession(expected, current)) return

@@ -21,7 +21,7 @@
 
                 <!-- 左边封面 -->
                 <div class="cover-box">
-                    <img :src="song.cover || defaultCover" alt="歌曲封面" @error="handleCoverError">
+                    <img :src="song.cover || defaultCover" alt="歌曲封面">
                 </div>
 
                 <!-- 右边歌曲信息 -->
@@ -90,7 +90,6 @@ import { requestPlaySong } from '../utils/player'
 import { getSongById } from '../api/song'
 import { formatDuration } from '../utils/format'
 import defaultCover from '../assets/default.jpg'
-import { handleCoverError } from '../utils/cover'
 import ContentReportDialog from '../components/ContentReportDialog.vue'
 import RecommendationSection from '../components/RecommendationSection.vue'
 

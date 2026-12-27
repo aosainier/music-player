@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.AnnualListeningMapper">
+    <resultMap id="dailyRow" type="com.example.firstspringboot.vo.AnnualListeningRow">
+        <constructor>
+            <arg column="stat_date" javaType="java.time.LocalDate"/>
+            <arg column="hour_of_day" javaType="java.lang.Integer"/>
+            <arg column="song_id" javaType="java.lang.Long"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="artist" javaType="java.lang.String"/>
+            <arg column="genre" javaType="java.lang.String"/>
+            <arg column="duration_seconds" javaType="java.lang.Long"/>
+            <arg column="play_count" javaType="java.lang.Long"/>
+            <arg column="tracked_seconds" javaType="java.lang.Long"/>
+            <arg column="legacy_seconds" javaType="java.lang.Long"/>
+            <arg column="last_played_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectDaily" resultMap="dailyRow">
+        <!-- 旧会话只能按首次收到进度的时间归档。扣除同一会话在所有年份已分配的秒数，避免跨年重复。 -->
+        WITH session_remainders AS (
+            SELECT ps.created_at, ps.song_id,
+                   ps.play_duration - COALESCE(SUM(h.play_duration), 0) AS remaining_seconds
+            FROM song_play_session ps
+            LEFT JOIN song_play_hour h
+                   ON h.user_id = ps.user_id AND h.event_id = ps.event_id AND h.song_id = ps.song_id
+            WHERE ps.user_id = #{userId} AND ps.created_at >= #{from} AND ps.created_at &lt; #{until}
+            GROUP BY ps.user_id, ps.event_id, ps.created_at, ps.song_id, ps.play_duration
+            HAVING remaining_seconds > 0
+        ),
+        contributions AS (
+            SELECT hour_start AS occurred_at, song_id, play_duration AS duration_seconds,
+                   0 AS play_count, play_duration AS tracked_seconds, 0 AS legacy_seconds, last_played_at
+            FROM song_play_hour
+            WHERE user_id = #{userId} AND hour_start >= #{from} AND hour_start &lt; #{until}
+
+            UNION ALL
+            SELECT created_at, song_id, remaining_seconds, 0, 0, 0, NULL
+            FROM session_remainders
+
+            UNION ALL
+            SELECT e.created_at, e.song_id,
+                   GREATEST(e.play_duration - COALESCE(ps.play_duration, 0), 0), 1, 0,
+                   GREATEST(e.play_duration - COALESCE(ps.play_duration, 0), 0), NULL
+            FROM song_play_event e
+            LEFT JOIN song_play_session ps
+                   ON ps.user_id = e.user_id AND ps.event_id = e.event_id AND ps.song_id = e.song_id
+            WHERE e.user_id = #{userId} AND e.created_at >= #{from} AND e.created_at &lt; #{until}
+        ),
+        daily AS (
+            SELECT DATE(occurred_at) AS stat_date, HOUR(occurred_at) AS hour_of_day, song_id,
+                   SUM(duration_seconds) AS duration_seconds, SUM(play_count) AS play_count,
+                   SUM(tracked_seconds) AS tracked_seconds, SUM(legacy_seconds) AS legacy_seconds,
+                   MAX(last_played_at) AS last_played_at
+            FROM contributions
+            GROUP BY DATE(occurred_at), HOUR(occurred_at), song_id
+        )
+        SELECT d.stat_date, d.hour_of_day, d.song_id, s.name, s.artist, s.genre,
+               d.duration_seconds, d.play_count, d.tracked_seconds, d.legacy_seconds, d.last_played_at
+        FROM daily d
+        LEFT JOIN song s ON s.id = d.song_id
+        ORDER BY d.stat_date, d.hour_of_day, d.song_id
+    </select>
+</mapper>

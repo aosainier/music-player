@@ -146,7 +146,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, onUnmounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import defaultCover from '../assets/default.jpg'
 import VolumeControl from './VolumeControl.vue'
@@ -154,12 +154,12 @@ import PlaybackMode from './PlaybackMode.vue'
 import PlaybackIcon from './PlaybackIcon.vue'
 import { commentCounts, setCommentCount } from '../utils/commentCounts'
 import { recordRecent } from '../utils/musicLibrary'
-import { reportPlay, getCommentCount, getLikedSongs, getSongPlayUrl } from '../api/song'
+import { reportPlay, reportPlayProgress, getCommentCount, getLikedSongs, getSongPlayUrl } from '../api/song'
 import { currentSession } from '../api/sessionRefresh'
 import { useSongLike } from '../composables/useSongLike'
 import { formatCount } from '../utils/format'
 import { handleCoverError } from '../utils/cover'
-import { createPlayReportTracker } from '../utils/playReport'
+import { createPlayReportTracker, registerPlaybackFlush } from '../utils/playReport'
 import { getSongKey } from '../utils/song'
 import { createPlaybackUrlManager, isLocalMetadataUrl } from '../utils/playbackUrlManager'
 import { roomPlayback, shouldSyncRoomPosition } from '../utils/roomPlayback'
@@ -211,7 +211,11 @@ const currentTime = computed(() => player.currentTime)
 const duration = computed(() => player.duration)
 const audioError = computed(() => player.audioError)
 const playbackSession = currentSession()
-const playbackReport = createPlayReportTracker((report) => reportPlay(report, playbackSession))
+const playbackReport = createPlayReportTracker(
+    (report) => reportPlay(report, playbackSession),
+    undefined,
+    (report) => reportPlayProgress(report, playbackSession)
+)
 const urlManager = createPlaybackUrlManager({ fetchPlayUrl: getSongPlayUrl })
 let mediaPlaying = false
 const getReportSongId = (song = currentSong.value) => song.id ?? song.songId
@@ -701,8 +705,21 @@ const formatTime = (time) => {
     return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 }
 
+const flushPlayback = () => {
+    updateTime()
+    playbackReport.flush()
+}
+
+const handlePageHide = () => {
+    flushPlayback()
+    savePlayback()
+}
+
+const unregisterPlaybackFlush = registerPlaybackFlush(flushPlayback)
+onBeforeUnmount(unregisterPlaybackFlush)
+
 onMounted(() => {
-    window.addEventListener('pagehide', savePlayback)
+    window.addEventListener('pagehide', handlePageHide)
     if (isLocalMetadataUrl(player.playUrl, player.playUrlTemporary)) {
         loadLocalMetadata(player.playUrl)
     }
@@ -713,10 +730,12 @@ onMounted(() => {
     window.addEventListener('seek-audio', handleSeekAudio)
 })
 
+onBeforeUnmount(stopPlaybackReport)
+
 onUnmounted(() => {
     savePlayback()
     urlManager.cancel()
-    window.removeEventListener('pagehide', savePlayback)
+    window.removeEventListener('pagehide', handlePageHide)
     ++playVersion
     window.removeEventListener('play-song', playNewSong)
     window.removeEventListener('previous-song', previous)

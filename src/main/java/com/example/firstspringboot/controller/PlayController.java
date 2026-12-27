@@ -18,6 +18,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class PlayController {
     private final SongPlayService songPlayService;
 
+    @PostMapping("/progress")
+    public Result<Void> progress(@Valid @RequestBody PlayReportDTO progress) {
+        songPlayService.saveProgress(progress, LoginUserContext.requireLoginId("请先登录"));
+        return Result.success();
+    }
+
     @PostMapping("/report")
     public Result<Void> report(@Valid @RequestBody PlayReportDTO report) {
         Long userId = LoginUserContext.getUserId();

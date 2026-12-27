@@ -48,6 +48,27 @@ class PlayControllerTest {
     private UserMapper users;
 
     @Test
+    void progressRequiresLogin() throws Exception {
+        mvc.perform(post("/play/progress").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(playService);
+    }
+
+    @Test
+    void progressUsesAuthenticatedAccountAndDoesNotCallRankingReport() throws Exception {
+        when(authSessionService.authenticate("access-token")).thenReturn(42L);
+        when(users.selectActiveRole(42L)).thenReturn(UserRole.USER);
+        mvc.perform(post("/play/progress")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
+                        .content(VALID_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        verify(playService, org.mockito.Mockito.only())
+                .saveProgress(new PlayReportDTO("evt-1", 17L, 30, 60), 42L);
+    }
+
+    @Test
     void guestsCanReportAndUseTheRequestAddress() throws Exception {
         mvc.perform(post(REPORT_PATH)
                         .contentType(MediaType.APPLICATION_JSON)

@@ -3,9 +3,13 @@ package com.example.firstspringboot.service;
 import com.example.firstspringboot.dto.PlayReportDTO;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.entity.SongPlayEvent;
+import com.example.firstspringboot.enums.SongAuditStatus;
+import com.example.firstspringboot.enums.SongModerationStatus;
+import com.example.firstspringboot.enums.SongPublishStatus;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.mapper.SongPlayEventMapper;
+import com.example.firstspringboot.mapper.SongPlaySessionMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +29,8 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +62,8 @@ class SongPlayServiceTest {
     @Mock
     private SongPlayEventMapper events;
     @Mock
+    private SongPlaySessionMapper sessions;
+    @Mock
     private RedisTemplate<String, String> redis;
     @Mock
     private ValueOperations<String, String> values;
@@ -65,6 +73,76 @@ class SongPlayServiceTest {
     private ApplicationEventPublisher eventPublisher;
 
     private final SimpleTransactionStatus transaction = new SimpleTransactionStatus();
+
+    @Test
+    void storesCumulativeHoursAndIgnoresLateSmallerSnapshots() {
+        Song song = new Song();
+        song.setAuditStatus(SongAuditStatus.APPROVED);
+        song.setPublishStatus(SongPublishStatus.ONLINE);
+        song.setModerationStatus(SongModerationStatus.NORMAL);
+        when(songs.selectById(SONG_ID)).thenReturn(song);
+        long hour = Instant.now().truncatedTo(ChronoUnit.HOURS).minusSeconds(7200).toEpochMilli();
+        var first = new PlayReportDTO.ListeningHour(hour, 12, hour + 3599999);
+        var second = new PlayReportDTO.ListeningHour(hour + 3600000, 18, hour + 3618000);
+        when(sessions.currentDuration(USER_ID, EVENT_ID, SONG_ID)).thenReturn(30);
+        service().saveProgress(new PlayReportDTO(EVENT_ID, SONG_ID, 30, 120, List.of(first, second)), USER_ID);
+        service().saveProgress(new PlayReportDTO(EVENT_ID, SONG_ID, 12, 120, List.of(first)), USER_ID);
+        verify(sessions).saveHours(eq(USER_ID), eq(EVENT_ID), eq(SONG_ID),
+                org.mockito.ArgumentMatchers.argThat(hours -> hours.size() == 2
+                        && hours.get(0).seconds() == 12 && hours.get(1).seconds() == 18));
+        assertThatThrownBy(() -> service().saveProgress(
+                new PlayReportDTO(EVENT_ID, SONG_ID, 30, 120, List.of(first)), USER_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(events, redis, eventPublisher);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"12, 240", "240, 240", "260, 240"})
+    void savesPersonalTimeIndependentlyOfRanking(int seconds, int duration) {
+        Song song = new Song();
+        song.setAuditStatus(SongAuditStatus.APPROVED);
+        song.setPublishStatus(SongPublishStatus.ONLINE);
+        song.setModerationStatus(SongModerationStatus.NORMAL);
+        when(songs.selectById(SONG_ID)).thenReturn(song);
+
+        service().saveProgress(report(seconds, duration), USER_ID);
+
+        verify(sessions).saveProgress(eq(USER_ID), eq(EVENT_ID), eq(SONG_ID), eq(seconds), any());
+        verifyNoInteractions(events, redis, transactionManager, eventPublisher);
+    }
+
+    @Test
+    void acceptsPreviouslySavedHoursAfterALongPauseButRejectsBackdating() {
+        Song song = new Song();
+        song.setAuditStatus(SongAuditStatus.APPROVED);
+        song.setPublishStatus(SongPublishStatus.ONLINE);
+        song.setModerationStatus(SongModerationStatus.NORMAL);
+        when(songs.selectById(SONG_ID)).thenReturn(song);
+        Instant recent = Instant.now().truncatedTo(ChronoUnit.HOURS).minusSeconds(3600);
+        Instant old = recent.minus(9, ChronoUnit.DAYS);
+        var start = java.time.LocalDateTime.ofInstant(old, SongPlayRecorded.ZONE);
+        var prior = new SongPlaySessionMapper.Hour(start, 10, start.plusSeconds(10));
+        var parts = List.of(new PlayReportDTO.ListeningHour(old.toEpochMilli(), 10, old.plusSeconds(10).toEpochMilli()),
+                new PlayReportDTO.ListeningHour(recent.toEpochMilli(), 30, recent.plusSeconds(30).toEpochMilli()));
+        var progress = new PlayReportDTO(EVENT_ID, SONG_ID, 40, 120, parts);
+        when(sessions.currentDuration(USER_ID, EVENT_ID, SONG_ID)).thenReturn(40);
+        when(sessions.hours(USER_ID, EVENT_ID)).thenReturn(List.of(prior)).thenReturn(List.of());
+        service().saveProgress(progress, USER_ID);
+        verify(sessions).saveHours(eq(USER_ID), eq(EVENT_ID), eq(SONG_ID), any());
+        assertThatThrownBy(() -> service().saveProgress(progress, USER_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsInvalidProgressAndMissingSongs() {
+        assertThatThrownBy(() -> service().saveProgress(report(0, 240), USER_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service().saveProgress(report(86401, 240), USER_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service().saveProgress(report(12, 240), USER_ID))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(sessions);
+    }
 
     @ParameterizedTest
     @CsvSource({
@@ -246,7 +324,7 @@ class SongPlayServiceTest {
     }
 
     private SongPlayService service() {
-        return new SongPlayService(songs, events, redis, new TransactionTemplate(transactionManager), eventPublisher);
+        return new SongPlayService(songs, events, redis, new TransactionTemplate(transactionManager), eventPublisher, sessions);
     }
 
     private static PlayReportDTO report(int played, int duration) {

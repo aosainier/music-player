@@ -1,0 +1,19 @@
+{
+  "java": "17.0.12",
+  "logicalProcessors": 16,
+  "scope": "AnnualReportService.report + transaction, MyBatis, HikariCP(1), MySQL. Excludes HTTP, AI and UI.",
+  "dataset": "2024, 11 users x 366 days x 12 plays, 60 songs (1 offline), plus 1 cross-year session and 1 new account",
+  "validation": "PASS: guest denied, empty and cross-user isolation, cross-year split, leap day, offline history, repeat count, snapshot round trip",
+  "workload": "1 thread, 1 warmup user x 20 calls excluded, 10 measured users x 20 rounds, nearest-rank P95",
+  "calls": 200,
+  "firstGenerations": 10,
+  "generationMeanMs": 83.92946,
+  "generationP95Ms": 113.4115,
+  "allQueriesP95Ms": 8.3317,
+  "hitsWithoutDailyAggregation": 190,
+  "snapshotHitPercent": 95.0,
+  "snapshotHitP95Ms": 4.3941,
+  "mysql": "8.0.36",
+  "os": "Windows-10-10.0.26200-SP0",
+  "architecture": ""
+}

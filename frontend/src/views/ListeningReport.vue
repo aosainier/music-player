@@ -1,7 +1,10 @@
 <template>
     <section class="listening-report" aria-labelledby="listening-title">
         <div class="report-content">
-            <h1 id="listening-title">听歌报告</h1>
+            <div class="report-heading">
+                <h1 id="listening-title">听歌报告</h1>
+                <router-link class="annual-link" to="/main/annual-report">年度听歌回顾 ↗</router-link>
+            </div>
 
             <div v-if="reportLoading" class="overview" role="status" aria-label="正在加载听歌概览">
                 <el-card v-for="index in 3" :key="index" shadow="never" class="stat-card">
@@ -264,8 +267,25 @@ function playReportSong(song, list) {
     margin: 0 auto;
 }
 
+.report-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.annual-link {
+    background: #fff0ec;
+    border-radius: 22px;
+    padding: 10px 16px;
+    color: #a73d32;
+    font-weight: 600;
+    text-decoration: none;
+}
+.annual-link:hover { background: #ffded6; }
 h1 {
-    margin: 0 0 22px;
+    margin: 0;
     font-size: clamp(24px, 3vw, 32px);
     line-height: 1.3;
     font-weight: 700;

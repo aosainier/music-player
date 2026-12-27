@@ -98,6 +98,10 @@ const routes = [
                 component: () => import('../views/ListeningReport.vue')
             },
             {
+                path: 'annual-report',
+                component: () => import('../views/AnnualStory.vue')
+            },
+            {
                 path: 'my-reports',
                 component: () => import('../views/MyReports.vue')
             },

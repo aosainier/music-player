@@ -23,10 +23,24 @@ export function getSongPlayUrl(id, { signal } = {}) {
 /** 播放上报（fire-and-forget，失败不打扰用户） */
 export function reportPlay(report, expectedSession = currentSession()) {
     if (!sameAuthContext(expectedSession, currentSession())) return
-    request
+    return request
         .post('/play/report', report, {
             _authSession: expectedSession,
-            _anonymous: expectedSession === null
+            _anonymous: expectedSession === null,
+            adapter: 'fetch',
+            fetchOptions: { keepalive: true }
+        })
+        .catch(() => {})
+}
+
+/** 登录用户的累计收听时长独立于榜单计数，沿用同一播放事件 ID。 */
+export function reportPlayProgress(report, expectedSession) {
+    if (!expectedSession || !sameAuthContext(expectedSession, currentSession())) return
+    return request
+        .post('/play/progress', report, {
+            _authSession: expectedSession,
+            adapter: 'fetch',
+            fetchOptions: { keepalive: true }
         })
         .catch(() => {})
 }
