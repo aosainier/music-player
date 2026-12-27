@@ -74,3 +74,4 @@ venv/
 /tools/e2e-module2.ps1
 /tools/verify-2.3-upload-migration.ps1
 .zcodeignore
+/docs/technical-deep-dive.md

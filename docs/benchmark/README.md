@@ -1,9 +1,14 @@
-# 性能压测报告
+# 音乐平台核心接口压测报告
 
-本目录包含 `k6` 压测脚本与实测记录，覆盖两个场景：
+在本机 100 个虚拟用户共用一个账号的复测中，启用 30 秒角色缓存后，受保护读接口的每请求 SELECT 次数约减半，P95 从 23.39 ms 降至 19.38 ms。该结论限于高命中率的空分页读取，不能据此估算全站容量。
 
-- **JWT 角色缓存对照实验**（[`auth-role.k6.js`](auth-role.k6.js)）
-- **排行榜读路径本地基线**（[`rank.k6.js`](rank.k6.js)）
+| 场景 | 测量范围 | 样本与限制 |
+| --- | --- | --- |
+| [JWT 角色缓存](auth-role.k6.js) | k6 直连 HTTP，切换查库与缓存 | 24 轮，2,761,594 次请求，初测与复测分开统计 |
+| [排行榜](rank.k6.js) | k6 直连 HTTP，分别读取日榜和总榜 | 历史 4 轮返回条数不同，另测 4 轮相同 Top 20 |
+| [年度报告快照](annual/run.py) | Java 服务层与 MySQL 事务 | 200 次串行调用，单独统计生成与复用耗时 |
+
+HTTP 数据均为历史本机实测。k6 固定虚拟用户数（VU），每个用户收到响应后再发起下一次请求。QPS 为实际每秒请求数，P95 为单轮内 95% 的请求耗时不超过的值。复测表中的 QPS、耗时与每请求 SQL 均取各自三轮中位数，请求数取三轮合计。
 
 ---
 
@@ -27,9 +32,9 @@
 | 100 | 每请求查库 | 6483.57 | 14.23 | 23.39 | 1.9844 | 0.988687 | 581,935 | 0% |
 | 100 | Redis 角色缓存 | 6968.91 | 13.96 | 19.38 | 0.9851 | 0.000474 | 624,614 | 0% |
 
-- 50 并发时，吞吐中位数提高约 **0.8%**，P95 下降约 **13.0%**，平均响应时间略增约 0.6%，总 `SELECT` SQL 次数下降约 **50.4%**。
-- 100 并发时，吞吐中位数提高约 **7.5%**，P95 下降约 **17.2%**，平均响应时间下降约 **1.9%**，总 `SELECT` SQL 次数下降约 **50.4%**。
-- 两档并发的角色查询次数均下降超过 **99%**。结果适用于该账号与读接口的缓存命中场景，本机数值受 JVM 预热、系统调度与负载影响。
+- 50 并发时，吞吐中位数提高约 **0.8%**，P95 下降约 **13.0%**，平均响应时间略增约 0.6%，每请求 `SELECT` 次数下降约 **50.4%**。
+- 100 并发时，吞吐中位数提高约 **7.5%**，P95 下降约 **17.2%**，平均响应时间下降约 **1.9%**，每请求 `SELECT` 次数下降约 **50.4%**。
+- 两档并发的每请求角色查询次数均下降超过 **99%**。50 并发时两组吞吐范围重叠，0.8% 的差异不足以说明吞吐稳定提升。本机数值受 JVM 预热、系统调度与负载影响。
 
 ### 权限与故障验证
 
@@ -72,27 +77,32 @@
 
 #### 复跑方法（PowerShell）
 
-在隔离 MySQL 与 Redis 上准备一个无举报记录的普通账号，确认不带令牌会被拒绝、带令牌返回 `total=0`。将 access token 放入会话变量 `BENCH_AUTH_TOKEN`（脚本不会刷新或写入令牌，且仅允许本机回环地址）。
+在隔离 MySQL 与 Redis 上准备一个无举报记录的普通账号，确认不带令牌会被拒绝、带令牌返回 `total=0`。将原始 access token 放入会话变量 `$env:BENCH_AUTH_TOKEN`，省略 `Bearer` 前缀。脚本只允许本机回环地址，且不会刷新或写入令牌。
+
+两个应用实例分别设置 `AUTH_ROLE_CACHE_ENABLED=false` 和 `true`，例如分别监听 8080 和 8081 端口。`BENCH_MODE` 仅为结果标签，必须同时调整 `BASE_URL` 才会切换实例。以下为一次基线测量。
 
 ```powershell
 $env:BASE_URL = 'http://127.0.0.1:8080'
 $env:BENCH_MODE = 'db'
 $env:BENCH_VUS = '50'
 $env:BENCH_ITERATION = '1'
-New-Item -ItemType Directory -Path target/auth-role-benchmark -Force | Out-Null
+$runDir = "target/auth-role-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory -Path $runDir -Force | Out-Null
 
 # 先预热 5 秒
+Remove-Item Env:BENCH_RESULT_FILE -ErrorAction SilentlyContinue
 $env:BENCH_WARMUP = '1'
 k6 run docs/benchmark/auth-role.k6.js
 Remove-Item Env:BENCH_WARMUP
+if ($LASTEXITCODE -ne 0) { throw '预热失败，请检查测试令牌和空分页响应' }
 
 # 预热结束后采样 MySQL 计数，再正式压测 30 秒
-$env:BENCH_RESULT_FILE = "target/auth-role-benchmark/$env:BENCH_MODE-$env:BENCH_VUS-$env:BENCH_ITERATION.json"
+$env:BENCH_RESULT_FILE = "$runDir/$env:BENCH_MODE-$env:BENCH_VUS-$env:BENCH_ITERATION.json"
 k6 run docs/benchmark/auth-role.k6.js
 # 此处立即采样结束计数
 ```
 
-在 50、100 并发各执行 3 轮，随后切换后端为 `auth.role-cache.enabled=true` 并令 `BENCH_MODE=redis` 重复执行。完成后移除环境变量 `BENCH_AUTH_TOKEN`。
+在 50、100 并发下各执行 3 轮，每轮先运行查库组，再运行缓存组（8081、`BENCH_MODE=redis`）。每次更新轮次、刷新令牌并重新预热。重复整套实验可得到初测与复测两批数据。完成后执行 `Remove-Item Env:BENCH_AUTH_TOKEN, Env:BENCH_RESULT_FILE`。
 
 在 Performance Schema 库的独立连接中于预热结束后和正式压测结束后各采样一次（避免采样查询计入应用库）：
 
@@ -106,7 +116,7 @@ FROM performance_schema.events_statements_summary_by_digest
 WHERE SCHEMA_NAME = 'music' AND DIGEST_TEXT LIKE 'SELECT %';
 ```
 
-差值除以输出 JSON 中的 `requests` 即得每请求执行次数。
+差值除以输出 JSON 中的 `requests` 即得每请求执行次数。k6 不自动查询数据库，需另行保存两次采样结果。`auth_error_rate` 必须为 0，分页内容不符也会触发失败。
 
 </details>
 
@@ -136,13 +146,70 @@ WHERE SCHEMA_NAME = 'music' AND DIGEST_TEXT LIKE 'SELECT %';
 启动 Spring Boot、MySQL 与 Redis，在仓库根目录执行（经 Vite 代理访问时改用 `http://localhost:5173/api`）：
 
 ```powershell
-$env:BASE_URL = 'http://localhost:8080'
-$env:BENCH_VUS = '50'  # 可改为 100 复测
-
-k6 run -e RANK_TARGET=redis docs/benchmark/rank.k6.js
-k6 run -e RANK_TARGET=db docs/benchmark/rank.k6.js
+$env:BASE_URL = 'http://127.0.0.1:8080'
+$paths = @{ redis = '/rank/list?type=day&limit=20'; db = '/songs/ranking' }
+foreach ($case in 'redis-50', 'db-50', 'db-100', 'redis-100') {
+    $target, $env:BENCH_VUS = $case -split '-'
+    1..15 | ForEach-Object {
+        $body = Invoke-RestMethod -Uri ($env:BASE_URL + $paths[$target]) -ErrorAction Stop
+        if (!$body.success -or $null -eq $body.data) { throw '排行榜预热失败' }
+    }
+    Write-Output "$case 返回歌曲数 $($body.data.Count)"
+    k6 run -e RANK_TARGET=$target docs/benchmark/rank.k6.js
+}
 ```
 
 指标口径：`http_reqs`（`/s`）为 QPS（含失败请求），`http_req_duration` 的 `avg` / `p(95)` 为平均与 P95 耗时，`rank_error_rate` 统计非 200、超时与格式异常（成功返回 `[]` 计为正常）。
 
 </details>
+
+---
+
+### 同一批歌曲复测
+
+2026-12-27，Windows 本机 k6 v2.4.0 经回环端口直连 Docker 中的部署版后端（Temurin 17.0.21.1、MySQL 8.0.46、Redis 7.4.12，未开启监控）。每轮 50 VU、30 秒，先日榜后总榜。两次测试期间同机还有构建、测试与容器启动，结果波动较大，两轮的吞吐排序发生变化，无法据此认定哪条路径更快。日榜仍要回查歌曲信息，响应另含热度字段。
+
+| 轮次 | 读路径 | 请求数 | QPS | 平均响应（ms） | P95（ms） | 业务错误率 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 初测 | Redis 日榜 | 17,459 | 580.04 | 67.89 | 187.18 | 0% |
+| 初测 | MySQL 总榜 | 18,189 | 604.69 | 72.48 | 174.82 | 0% |
+| [复测](rank-redis.json) | Redis 日榜 | 49,640 | 1653.68 | 29.76 | 60.07 | 0% |
+| [复测](rank-db.json) | MySQL 总榜 | 25,987 | 864.56 | 57.31 | 129.20 | 0% |
+
+仅在独立空白测试环境使用以下数据。保留初始化的 ID 1，执行下列 SQL 补至 1000 首。向 Redis 的 `rank:song:day:yyyyMMdd`（按服务端当天日期替换后缀）写入成员 1 至 1000，分值等于成员 ID。每条路径压测前预热 15 次，逐次校验返回 ID 均为 1000 到 981 降序，再运行上面的 k6 命令。正式计时按脚本校验响应结构。客户端无法连通测试端口的运行已剔除。
+
+```sql
+INSERT INTO song(id,name,url,play_count,audit_status,publish_status)
+WITH RECURSIVE n AS (SELECT 2 AS i UNION ALL SELECT i+1 FROM n WHERE i<1000)
+SELECT i, CONCAT('song',i), CONCAT('/uploads/music/',i), i, 'APPROVED', 'ONLINE' FROM n;
+```
+
+```powershell
+$key = "rank:song:day:$(Get-Date -Format yyyyMMdd)"
+$items = 1..1000 | ForEach-Object { "$_ $_" }
+"ZADD $key $items" | docker compose exec -T redis redis-cli
+```
+
+## 3. 年度报告快照（服务层基准）
+
+[实测记录](annual/results.json)来自 Windows 本机，16 个逻辑处理器，Java 17.0.12、MySQL 8.0.36、HikariCP 单连接。计时包括 `AnnualReportService.report`、事务与 MyBatis，不含 HTTP、AI 和浏览器耗时。
+
+[测试数据](annual/fixture.sql)包含 60 首歌和 48,313 条有效播放事件。11 位用户每天各播放 12 次，覆盖 2024 年全部 366 天，另设跨年会话与新账号。导入后执行 `ANALYZE TABLE`。未刷新表统计信息的初次运行超过 180 秒，未计入以下样本。
+
+| 查询类型 | 调用数 | P95（ms） |
+| --- | ---: | ---: |
+| 首次聚合并保存快照 | 10 | 113.41 |
+| 复用快照，未调用按日聚合 | 190 | 4.39 |
+| 全部查询 | 200 | 8.33 |
+
+[基准程序](annual/AnnualBenchmark.java)用一位用户预热 20 次后，单线程轮询其余 10 位用户共 20 轮。95% 的命中率由固定访问顺序决定。P95 采用最近秩法，首次生成组只有 10 次，其 P95 即最大值。程序同时验证未登录拒绝、空年份、跨年分摊、闰日、下架歌曲历史与快照一致性。
+
+复跑需要 JDK 17、Python 3.10+ 及 PATH 中的 MySQL 8 `mysql` 和 `mysqld`。从仓库根目录执行下列命令，脚本会创建并清理临时本机数据库。请勿在业务库执行测试 SQL。
+
+```powershell
+.\mvnw.cmd -DskipTests package
+if ($LASTEXITCODE -ne 0) { throw '应用打包失败' }
+python docs/benchmark/annual/run.py
+```
+
+结果与执行计划分别写入 `target/annual66-db/results.json` 和 `target/annual66-db/plan.txt`。

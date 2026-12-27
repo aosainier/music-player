@@ -1,3 +1,12 @@
+# Enable the separate metrics listener only in the monitoring stack.
+management:
+  server:
+    port: -1
+  endpoints:
+    web:
+      exposure:
+        include: prometheus
+
 spring:
   config:
     import: 'optional:file:./.env[.properties]'

@@ -5,6 +5,7 @@ import com.example.firstspringboot.filter.JwtAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,7 +40,8 @@ public class SecurityConfig {
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http, ObjectMapper objectMapper
+            HttpSecurity http, ObjectMapper objectMapper,
+            @Value("${management.server.port:-1}") int managementPort
     ) throws Exception {
 
         http
@@ -58,6 +60,9 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
+                        .requestMatchers(request -> request.getLocalPort() == managementPort
+                                && "GET".equals(request.getMethod())
+                                && "/actuator/prometheus".equals(request.getRequestURI())).permitAll()
                         .requestMatchers(HttpMethod.POST, "/songs/*/lyric/refresh").authenticated()
                         .requestMatchers(HttpMethod.POST, "/play/report").permitAll()
                         .requestMatchers(HttpMethod.GET, "/ws/rooms").permitAll()

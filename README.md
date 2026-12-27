@@ -13,7 +13,7 @@
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-4.1-FF6600?style=flat-square&logo=rabbitmq&logoColor=white)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey?style=flat-square)
 
-[界面演示](#界面演示) · [核心亮点](#核心亮点) · [系统架构](#系统架构) · [技术难点](docs/technical-deep-dive.md) · [性能与质量](#性能与质量) · [快速启动](#快速启动)
+[界面演示](#界面演示) · [核心亮点](#核心亮点) · [系统架构](#系统架构) · [性能与质量](#性能与质量) · [快速启动](#快速启动)
 
 </div>
 
@@ -37,7 +37,6 @@
 | **MinIO 预签名直传与存储隔离** | 大音频经预签名 PUT 直传私有桶，服务端以 `statObject`、文件头魔数与 `jaudiotagger` 校验完整性；提交时按归属与 ETag 条件复制至隔离前缀 `songs/`，播放统一签发 15 分钟预签名 GET URL。 |
 | **多角色权限与风控审计闭环** | 支持 `USER` / `CREATOR` / `ADMIN` 动态路由与 RBAC 鉴权；将审核（`audit_status`）、作者主动上下架（`publish_status`）与违规封禁（`moderation_status`）解耦，封禁/解封与审核变更同事务落库 `audit_log`。通过 Web Locks 和数据库行锁协调多标签会话刷新。 |
 
-> 深入设计权衡与边界分析见：[《music-player 技术难点与解决方案》](docs/technical-deep-dive.md)。
 
 ---
 
@@ -165,7 +164,7 @@ erDiagram
 | 查库基线 | 100 | 6483.57 | 14.23 | 23.39 | 0% | 1.9844 | 0.988687 |
 | Redis 角色缓存 | 100 | **6968.91**（+7.5%） | 13.96 | **19.38**（-17.2%） | 0% | **0.9851**（-50.4%） | **0.000474**（-99.95%） |
 
-完整 50/100 并发 24 轮原始指标、故障回源验证与排行榜读路径基线见 [完整压测报告与 k6 脚本](docs/benchmark/README.md)。
+50/100 并发共 24 轮测试的分组结果、故障回源验证与排行榜基线见 [音乐平台核心接口压测报告](docs/benchmark/README.md)。
 
 在隔离 MySQL 8.0.36 和 RabbitMQ 4.1 上，8 项歌词任务集成测试全部通过。租约接管用例使用可控时钟及固定 LRC，同一任务投递两次，最终提交一次。旧令牌写回影响 0 行，公开接口保留新 Worker 的歌词。
 
@@ -195,9 +194,42 @@ music-player/
 
 ## 快速启动
 
+### Docker Compose 本地体验
+
+安装并启动 Docker Desktop（Linux 容器）或 Docker Engine 与 Compose v2，在仓库根目录执行以下命令。首次构建需要联网下载镜像及依赖。
+
+```sh
+docker compose up -d --build --wait
+```
+
+打开 [注册页](http://127.0.0.1:5173/register) 创建账号。可用 [日榜接口](http://127.0.0.1:5173/api/rank/list?type=day) 检查代理和后端。Nginx 同源转发 API、上传文件和一起听 WebSocket。MySQL 与 Redis 只在容器网络内访问。首次空卷自动运行 `init_music.sql`，首次启动自动生成数据库应用密码和 JWT 密钥，保存在独立的 `credentials` 卷。已有数据库卷需按版本执行迁移，保留与其配套的密钥卷。
+
+- 无需配置宿主机数据库。端口冲突时参考 [环境变量模板](.env.example)，在根目录 `.env` 中调整 `MUSIC_WEB_PORT`、`MUSIC_MINIO_PORT` 和 `MUSIC_MINIO_CONSOLE_PORT`。如运行多个实例，请另设 `MUSIC_MINIO_CONTAINER` 和 Compose 项目名。
+- [MinIO 控制台](http://127.0.0.1:9001) 和 API 默认仅绑定本机。首次使用前可设置 `MINIO_ACCESS_KEY` 与 `MINIO_SECRET_KEY`。默认凭证仅供本机体验。浏览器直传与签名播放默认使用本机映射的 API 端口，可用 `MINIO_PUBLIC_ENDPOINT` 覆盖。
+- 体验环境关闭 AI 歌词生成和验证码日志。仓库只含测试曲目元数据，不附带音频。可将有权使用的 MP3 用 `docker compose cp ./test.mp3 backend:/app/uploads/music/test.mp3` 放到测试歌曲路径。
+- 用 `docker compose ps` 检查状态，`init-secrets` 正常完成后退出。用 `docker compose logs --tail=80 backend` 排查后端，用 `docker compose down` 停止并保留数据。
+
+### 可选监控环境
+
+在根目录 `.env` 中为 `SPRING_RABBITMQ_PASSWORD` 设置独立随机密码。使用[监控配置](monitoring/compose.yml)启动，已有普通 Compose 环境会重建后端。保留默认的歌词生成关闭设置也可观察空队列。
+
+```powershell
+docker compose -f docker-compose.yml -f monitoring/compose.yml up -d --build --wait
+```
+
+打开 [Prometheus 采集状态](http://127.0.0.1:9090/targets)，确认 music 和 rabbitmq 均为 UP。连续访问[日榜](http://127.0.0.1:5173/api/rank/list?type=day)，约一分钟后在 [Grafana 首页](http://127.0.0.1:3000/) 查看各接口的 QPS 和 P95、歌词队列待消费与未确认消息数。采集间隔为 5 秒，P95 按一分钟直方图估算，日榜流量包含容器健康检查。队列无数据时先检查采集状态，空队列应显示 0。
+
+Grafana 允许本机匿名只读访问。管理端口 8081 和 RabbitMQ 指标端口 15692 仅在容器网络内使用。停止时执行 `docker compose -f docker-compose.yml -f monitoring/compose.yml down`，保留数据卷。
+
+### 本机开发
+
 依赖：JDK 17、MySQL 8.0、Redis 7、Node.js `^22.18.0 || >=24.12.0`（MinIO 与 Python AI 歌词为可选项）。
 
 1. **初始化数据库与配置**：执行 `src/main/resources/db/init_music.sql`，复制 `.env.example` 为 `.env` 并填写 MySQL、Redis 与高熵 JWT 密钥（至少 32 字节）。
+   已有数据库升级听歌报告时，先在 `music` 库执行[播放会话迁移](src/main/resources/db/migrations/20261226_song_play_session.sql)。累计时长包含登录后的短听和重听，播放次数仍按有效事件统计。历史数据按当时保存的时长计算。
+
+   年度统计和报告还需依次执行[分小时收听迁移](src/main/resources/db/migrations/20261227_listening_hour.sql)和[年度报告快照迁移](src/main/resources/db/migrations/20261228_annual_report.sql)。全新安装的初始化脚本已包含这些表。
+
 2. **启动 MinIO（可选）**：根目录执行 `docker compose up -d minio`（关闭对象存储可设 `MINIO_ENABLED=false` 回退本地磁盘）。
 3. **启动后端**（关闭 AI 歌词即可直接体验播放、歌单与后台闭环）：
 
@@ -280,6 +312,57 @@ python -m uvicorn recommendation.semantic_search:app --host 127.0.0.1 --port 800
 ```
 
 在 Java 应用的 `.env` 设置 `RECOMMENDATION_SEMANTIC_URL=http://127.0.0.1:8002/search` 后重启应用。语义服务暂不可用时按曲库线索筛选。离线索引默认有效 48 小时，可通过 [刷新脚本](tools/recommendation-refresh.ps1) 的 `-Mode all -IntervalMinutes 1440` 参数每日更新。Python 回归可运行 `python -m unittest discover -s recommendation`。
+
+#### 年度收听统计
+
+登录后请求 `GET /api/user/listening-stats?year=2026` 可查询本人指定年份的实时汇总。年份范围为 1970 至北京时间当前年。按北京时间自然年计算，每日数据按需聚合，迟到进度在下次查询时生效。
+
+- 收听秒数包含短听和重听。有收听秒数的日期计为听歌日，歌曲数按出现的歌曲 ID 去重。有效次数按达标事件的入库时间归档。最爱歌手和前十单曲按有效次数、时长降序排列，最后按歌手名或歌曲 ID 升序。歌手按曲库署名统计，缺失和未知歌手不参与最爱歌手排名。
+- 春夏秋冬分别从 3、6、9、12 月开始，冬季合并当年 1、2、12 月。时段从 0、5、9、12、18 点起依次为深夜、早晨、上午、下午、晚上。深夜记录只取播放器分时采样中钟点最晚的一条，同一钟点取较晚日期。
+- `coverage` 区分分时采样秒数、未分时会话秒数和旧事件补足秒数，提供采样首末日期与缺失曲风秒数。未分时部分归到首次进度日期，旧事件补足部分归到事件日期。客户端按实际采样区间分摊跨整点时长，整秒余量结转到下一时段。支持最近 8 天内的新增时段，单次快照最多 48 个小时分组。
+
+#### 年度报告快照
+
+登录后使用以下接口，年份范围与实时统计相同。用户 ID 来自登录身份，版本由服务端指定。
+
+| 请求 | 行为 |
+| --- | --- |
+| `GET /api/user/annual-report?year=2026` | 今年实时生成预览，往年首次查询生成全年快照，后续复用 |
+| `POST /api/user/annual-report/rebuild?year=2025` | 重新统计并替换本人指定年份的快照。今年仍只返回预览 |
+
+响应的 `data` 包含 `year`、`version`、`mode`（`PREVIEW` 或 `SNAPSHOT`）、北京时间 `generatedAt`、`empty` 和与实时统计结构相同的 `stats`。时长与有效次数都为零时返回 `empty=true`，仍保留各月份的零值。仅有短听也能展示时长。展示季节、月份和时段时按日历顺序排列，不依赖 JSON 对象键顺序。
+
+MySQL 按用户、年份和版本缓存快照。跨年补报期内，距上次生成满一小时后首次查询会刷新。次年 1 月 9 日零点起，首次访问会更新补报期内生成的快照，之后固定。若此后补录历史数据或未分时的旧会话继续更新，可主动重算。生成失败可重试，重算失败保留旧快照。统计口径或结构发生不兼容变更时，递增 `AnnualReportService.VERSION` 即可独立生成新版。
+
+#### 音乐画像与年度寄语
+
+年度查询与重算均返回 `data.portrait`，包含 `sufficientData`、`tags`、`message` 和 `source`（`TEMPLATE` 或 `AI`）。快照 v2 增加全年复听次数 `stats.repeatPlayCount`，首次访问自动生成新版，保留 v1，无需改表。画像随响应生成，润色在快照事务提交后进行。
+
+至少有 3 个听歌日且有效播放满 10 次才生成标签，否则使用本地提示。每个标签返回维度、名称、分子、分母和解释。百分比展示到小数点后一位，判定使用未舍入的值。
+
+| 维度 | 统计口径 | 默认规则 |
+| --- | --- | --- |
+| NIGHT | 北京时间 00:00 至 05:00 前的收听秒数 / 全部收听秒数 | 达到 30% 为深夜听众 |
+| REPLAY | 每首歌扣除年内首次后的有效播放次数之和 / 全部有效次数 | 达到 50% 为循环听众，否则为探索听众。涵盖榜外歌曲 |
+| GENRE | 时长最高的已标注曲风秒数 / 全部已标注曲风秒数 | 标注覆盖不足总时长的一半时省略。唯一领先且占比达到 50% 时显示偏爱曲风，否则显示多元曲风 |
+
+默认使用本地寄语。可在本机 `.env` 设置 `ANNUAL_AI_URL`（完整的 OpenAI 兼容接口地址，通常以 `/v1/chat/completions` 结尾）、`ANNUAL_AI_MODEL` 和可选的 `ANNUAL_AI_API_KEY`，重启后生效。仅发送通用祝福草稿和润色指令。年份、天数、次数和标签由后端生成，用户身份、歌曲、曲风和具体统计值均不传给模型。响应超过 2 秒、请求失败或文案校验未通过时返回模板。每个实例按四种固定草稿缓存润色结果 24 小时，失败后 60 秒内复用模板。
+
+#### 年度回顾页面
+
+登录后从「听歌报告」点击「年度听歌回顾」进入 `/main/annual-report`。可切换年份，使用左右方向键、底部进度条或手机横滑翻页。缺少数据的章节会自动跳过。
+
+末页可勾选听歌天数、累计时长、有效播放次数、最爱歌手、年度单曲、音乐人格和寄语。可用字段初始选中，全部取消后可保存纯封面。预览与下载使用同一份 1080 × 1920 PNG。账号标识、精确收听日期和时刻不参与绘制。海报和复制的寄语仅取祝福句，避免重新带出隐藏的天数和播放次数。图片在浏览器本地生成。
+
+页面遵循系统的减少动态效果设置，也可手动关闭动效。点击「开启配乐」选择本机音频，文件仅在当前页面循环播放，离开后释放。配乐使用独立音频元素，不上传文件，也不调用播放次数和进度上报接口。回顾页不自动试听榜单歌曲。
+
+#### 年度报告基准与复验
+
+在仓库根目录执行 `.\mvnw.cmd -DskipTests package`，再执行 `python.exe docs/benchmark/annual/run.py`。需要 JDK 17、Python 3.10+、MySQL 8 的 `mysql` 和 `mysqld`。脚本启动临时本机实例，核对数据目录后加载测试数据，结束时关闭并清理。请勿在业务库单独执行测试 SQL。结果和执行计划在 `target/annual66-db/`。
+
+[本地实测记录](docs/benchmark/annual/results.json)使用 Windows、16 个逻辑处理器、Java 17.0.12 和 MySQL 8.0.36。2024 年共 366 天，11 位全年用户每天各 12 次播放，另有一个跨年会话和一个新用户，共 48,313 条有效事件、60 首歌。验证了闰日、跨年分摊、空年份、新用户、下架歌曲保留历史统计及用户隔离。未登录和伪造用户参数另由 `UserListeningControllerTest` 验证。
+
+批量导入后执行 `ANALYZE TABLE`，排除一位用户的 20 次预热。单线程轮询 10 位用户，每位 20 次。10 次首次生成平均 83.93 ms，P95 为 113.41 ms。190 次复用快照的查询 P95 为 4.39 ms，全部 200 次查询的 P95 为 8.33 ms。P95 采用最近秩法。95% 命中率由此访问模式决定，以未再次执行年度聚合为命中。计时涵盖服务层事务、MyBatis 和本机 MySQL，不含 HTTP、模型和浏览器。初次未刷新表统计信息的运行超过 180 秒，未纳入样本。
 
 #### 历史本地存储迁移至 MinIO
 
