@@ -1,12 +1,99 @@
 services:
+  # 独立持久化数据库与签名密钥，不复用开发机 .env 中的数据库账号。
+  init-secrets:
+    image: redis:7-alpine
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        for key in db jwt; do
+          if [ ! -s "/keys/$$key" ]; then
+            od -An -N48 -tx1 /dev/urandom | tr -d ' \n' > "/keys/$$key.tmp"
+            test "$$(wc -c < "/keys/$$key.tmp")" -eq 96
+            mv "/keys/$$key.tmp" "/keys/$$key"
+          fi
+        done
+    volumes:
+      - credentials:/keys
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: music
+      MYSQL_USER: music
+      MYSQL_PASSWORD_FILE: /keys/db
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      TZ: Asia/Shanghai
+    depends_on:
+      init-secrets:
+        condition: service_completed_successfully
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - credentials:/keys:ro
+      - ./src/main/resources/db/init_music.sql:/docker-entrypoint-initdb.d/01-music.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /keys/db) mysql -h127.0.0.1 -umusic music -e 'SELECT 1 FROM user_theme_playlist_song LIMIT 1'"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  backend:
+    build: .
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/music?serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
+      SPRING_DATASOURCE_USERNAME: music
+      SPRING_DATA_REDIS_HOST: redis
+      MINIO_ENABLED: ${MINIO_ENABLED:-true}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://127.0.0.1:${MUSIC_MINIO_PORT:-9000}}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin123}
+      LYRIC_GENERATION_ENABLED: "false"
+      CODE_DELIVERY_LOGCODES: "false"
+    volumes:
+      - credentials:/keys:ro
+      - uploads:/app/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/rank/list?type=day"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${MUSIC_WEB_PORT:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/rank/list?type=day"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   minio:
     # minio/minio 已从 Docker Hub 公共仓库移除，默认改用兼容镜像 pgsty/minio:latest（可通过 MINIO_IMAGE 覆盖）
     image: ${MINIO_IMAGE:-pgsty/minio:latest}
-    container_name: music-player-minio
+    container_name: ${MUSIC_MINIO_CONTAINER:-music-player-minio}
     command: server /data --console-address ":9001"
     ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
+      - "127.0.0.1:${MUSIC_MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MUSIC_MINIO_CONSOLE_PORT:-9001}:9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin123}
@@ -21,4 +108,8 @@ services:
       start_period: 10s
 
 volumes:
+  credentials:
+  mysql_data:
+  redis_data:
+  uploads:
   minio_data:
