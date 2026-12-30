@@ -21,25 +21,38 @@
 
 ## 界面演示
 
-![首页的每日推荐与推荐歌单](docs/screenshot-home.png)
+![核心交互演示：浅色声波登录、黑胶同步歌词、AI 主题歌单与年度听歌回顾](docs/demo-showcase.gif)
 
-截图来自当前 Vue 前端在 Chrome 中的实际渲染。账号、曲目、封面和推荐结果均为演示数据。
+动图与截图均来自当前 Vue 3 前端在 Chrome 中的实际渲染，账号、曲目、封面与推荐结果为演示数据。
 
 <details>
-<summary>AI 主题歌单 · 从一句描述到歌曲列表</summary>
+<summary>登录入口、首页发现与黑胶同步歌词播放器</summary>
 
-选择「适合散步的舒缓中文歌」，页面将语种、节奏和场景与匹配曲目一起展示。可以直接播放，也可以修改名称后保存为私有歌单。
+![浅色声波景深登录页（支持账号密码与手机号切换、热榜封面轮播）](docs/screenshot-login.png)
 
-![主题解析、匹配曲目与已保存的歌单](docs/screenshot-theme-playlists.png)
+![首页每日推荐、推荐歌单与底部播放栏](docs/screenshot-home.png)
+
+![黑胶唱片与同步歌词播放器（支持单行纠错与内容举报）](docs/screenshot-player.png)
 
 </details>
 
 <details>
-<summary>登录与个人资料 · 热榜封面轮播、省市联动</summary>
+<summary>实时一起听歌房间、AI 主题歌单与多维榜单</summary>
 
-![账号密码与手机号登录入口](docs/screenshot-login.png)
+![实时一起听歌房间（邀请码加入、同步队列、成员与聊天）](docs/screenshot-listening-room.png)
 
-![选择浙江省后展开城市列表](docs/screenshot-profile.png)
+![AI 主题歌单（自然语言解析语种/节奏/场景并保存为私有歌单）](docs/screenshot-theme-playlists.png)
+
+![Redis ZSet 多维榜单中心](docs/screenshot-ranking.png)
+
+</details>
+
+<details>
+<summary>年度听歌回顾与多角色审核风控闭环</summary>
+
+![年度听歌回顾（电影舞台分章叙事与隐私可控海报）](docs/screenshot-annual-story.png)
+
+![创作者上传审核与管理员风控闭环演示](docs/multi-role-demo.gif)
 
 </details>
 
