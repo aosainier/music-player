@@ -1,6 +1,5 @@
 <template>
     <AuthLayout title="找回密码" subtitle="通过已绑定的手机号验证，重新设置你的密码">
-        <template #icon><Lock /></template>
         <div class="reset-steps">
             <span :class="{ active: step === 1 }">01 验证手机号</span><span>—</span
             ><span :class="{ active: step === 2 }">02 设置新密码</span>
@@ -83,7 +82,6 @@
 <script setup>
 import { ref, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Lock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import AuthLayout from '../components/AuthLayout.vue'
 import ImageCaptcha from '../components/ImageCaptcha.vue'
@@ -211,27 +209,31 @@ onUnmounted(() => clearInterval(timer))
     margin: 0 0 26px;
 }
 .reset-steps .active {
-    color: #597646;
+    color: #2f593f;
     font-weight: 600;
 }
 .verified {
-    font-size: 12px;
-    color: #718468;
-    margin-bottom: 22px;
+    font-size: 12.5px;
+    color: #5c6a61;
+    margin-bottom: 18px;
 }
 .reset-back {
     display: flex;
     justify-content: center;
     gap: 20px;
-    padding-top: 22px;
 }
 .reset-back a,
 .reset-back button {
-    color: #6c8556;
+    color: #2f593f;
+    font-weight: 600;
     text-decoration: none;
     background: none;
     border: 0;
     font: inherit;
     cursor: pointer;
+}
+.reset-back a:hover,
+.reset-back button:hover {
+    text-decoration: underline;
 }
 </style>

@@ -1,10 +1,5 @@
 <template>
-    <AuthLayout title="创建账号" subtitle="注册账号，开启音乐之旅">
-        <!-- 顶部图标 -->
-        <template #icon>
-            <UserFilled />
-        </template>
-
+    <AuthLayout title="创建账号" subtitle="注册账号，开启你的音乐旅程">
         <!-- 注册表单 -->
         <el-form ref="registerFormRef" :model="registerForm" :rules="rules" label-width="0">
             <!-- 用户名 -->
@@ -92,7 +87,7 @@ import { ref, reactive } from 'vue'
 
 import { ElMessage } from 'element-plus'
 
-import { User, Lock, UserFilled } from '@element-plus/icons-vue'
+import { User, Lock } from '@element-plus/icons-vue'
 
 import { useRoute, useRouter } from 'vue-router'
 
@@ -176,18 +171,15 @@ const rules = {
 const handleRegister = async () => {
     if (loading.value || captchaBusy.value) return
 
-    // 1. 表单校验
     try {
         await registerFormRef.value.validate()
     } catch (error) {
         return
     }
 
-    // 2. 开始加载
     loading.value = true
 
     try {
-        // 3. 调用后端注册接口
         const result = await register({
             username: registerForm.username,
             password: registerForm.password,
@@ -199,16 +191,11 @@ const handleRegister = async () => {
             ElMessage.error(result?.message || '注册失败')
             return
         }
-        // 4. 注册成功
         ElMessage.success('注册成功！')
-
-        // 5. 跳转到登录页面
         router.push({ path: '/login', query: { room: route.query.room } })
     } catch (error) {
-        // 6. 注册失败
         ElMessage.error(error.response?.data?.message || '注册失败')
     } finally {
-        // 7. 结束加载状态
         loading.value = false
     }
 }
@@ -220,28 +207,4 @@ const goLogin = () => {
 </script>
 
 <style scoped>
-/* 登录 / 注册按钮 */
-.auth-button {
-    width: 100%;
-    height: 48px;
-
-    border: none;
-
-    border-radius: 12px;
-
-    font-size: 16px;
-
-    letter-spacing: 4px;
-
-    background: linear-gradient(135deg, #409eff, #8b5cf6);
-
-    transition: all 0.3s;
-}
-
-/* 按钮悬停 */
-.auth-button:hover {
-    transform: translateY(-2px);
-
-    box-shadow: 0 8px 20px rgba(64, 158, 255, 0.35);
-}
 </style>

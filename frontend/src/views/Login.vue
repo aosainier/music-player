@@ -1,9 +1,5 @@
 <template>
-    <AuthLayout title="欢迎回来" subtitle="登录账号，接着聆听你喜欢的音乐">
-        <template #icon>
-            <Headset />
-        </template>
-
+    <AuthLayout title="欢迎回来" subtitle="登录账号，继续你的音乐旅程" auth-tab="password">
         <el-form
             ref="loginFormRef"
             :model="loginForm"
@@ -45,6 +41,10 @@
                 </el-input>
             </el-form-item>
 
+            <div class="forgot-password">
+                <router-link to="/forgot-password">忘记密码？</router-link>
+            </div>
+
             <ImageCaptcha
                 v-if="captchaRequired"
                 ref="captchaRef"
@@ -65,32 +65,10 @@
                 </el-button>
             </el-form-item>
         </el-form>
-        <div class="forgot-password">
-            <router-link to="/forgot-password">忘记密码？通过手机号找回</router-link>
-        </div>
 
-        <!-- 快捷操作 -->
-        <div class="quick-actions">
-            <!-- 手机号登录 -->
-            <div class="quick-action" @click="goPhoneLogin">
-                <div class="action-icon">
-                    <el-icon>
-                        <Iphone />
-                    </el-icon>
-                </div>
-                <span>手机号登录</span>
-            </div>
-
-            <!-- 注册 -->
-            <div class="quick-action" @click="goRegister">
-                <div class="action-icon">
-                    <el-icon>
-                        <UserFilled />
-                    </el-icon>
-                </div>
-                <span>注册</span>
-            </div>
-        </div>
+        <template #footer>
+            还没有账号？<span @click="goRegister">立即注册</span>
+        </template>
     </AuthLayout>
 </template>
 
@@ -101,7 +79,7 @@
  */
 import { ref, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Headset, Iphone, UserFilled } from '@element-plus/icons-vue'
+import { User, Lock } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '../components/AuthLayout.vue'
 import ImageCaptcha from '../components/ImageCaptcha.vue'
@@ -217,10 +195,6 @@ const handleLogin = async () => {
 // ============================
 // 快捷跳转
 // ============================
-const goPhoneLogin = () => {
-    router.push({ path: '/phone-login', query: { room: route.query.room } })
-}
-
 const goRegister = () => {
     router.push({ path: '/register', query: { room: route.query.room } })
 }
@@ -229,72 +203,15 @@ const goRegister = () => {
 <style scoped>
 .forgot-password {
     text-align: right;
-    margin: -6px 0 20px;
-    font-size: 12px;
+    margin: -4px 0 14px;
+    font-size: 12.5px;
 }
 .forgot-password a {
-    color: #71865f;
+    color: #7a867e;
     text-decoration: none;
+    transition: color 0.2s ease;
 }
 .forgot-password a:hover {
-    text-decoration: underline;
-}
-
-.auth-button {
-    width: 100%;
-    height: 48px;
-    border: none;
-    border-radius: 12px;
-    font-size: 16px;
-    letter-spacing: 4px;
-    background: linear-gradient(135deg, #409eff, #8b5cf6);
-    transition: all 0.3s;
-}
-
-.auth-button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(64, 158, 255, 0.35);
-}
-
-.quick-actions {
-    display: flex;
-    justify-content: center;
-    gap: 70px;
-    margin-top: 8px;
-}
-
-.quick-action {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    color: #909399;
-    font-size: 13px;
-    cursor: pointer;
-    transition: all 0.3s;
-}
-
-.action-icon {
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #f5f7fa;
-    color: #606266;
-    font-size: 20px;
-    transition: all 0.3s;
-}
-
-.quick-action:hover {
-    color: #409eff;
-    transform: translateY(-2px);
-}
-
-.quick-action:hover .action-icon {
-    background: #ecf5ff;
-    color: #409eff;
-    box-shadow: 0 5px 15px rgba(64, 158, 255, 0.2);
+    color: #1a261e;
 }
 </style>

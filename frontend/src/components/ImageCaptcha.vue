@@ -63,7 +63,7 @@ defineExpose({ refresh: expiry.requestRefresh })
     display: flex;
     gap: 12px;
     align-items: center;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
 }
 .captcha-row :deep(.el-input) {
     min-width: 0;
@@ -72,24 +72,24 @@ defineExpose({ refresh: expiry.requestRefresh })
 .captcha-refresh {
     flex-shrink: 0;
     width: 132px;
-    height: 50px;
+    height: 46px;
     padding: 0;
     background: #fff;
-    border: 1px solid #d6dfce;
-    border-radius: 9px;
+    border: 1px solid #dfe5dc;
+    border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
     cursor: pointer;
-    color: #536b44;
+    color: #2f593f;
 }
 .captcha-refresh:hover {
-    border-color: #819b6c;
+    border-color: #2f593f;
 }
 .captcha-refresh:focus-visible {
-    outline: 2px solid #71915b;
-    outline-offset: 3px;
+    outline: 2px solid #2f593f;
+    outline-offset: 2px;
 }
 .captcha-refresh:disabled {
     cursor: wait;
@@ -98,7 +98,7 @@ defineExpose({ refresh: expiry.requestRefresh })
 .captcha-image {
     display: block;
     width: 130px;
-    height: 48px;
+    height: 44px;
     background: #fff;
 }
 </style>

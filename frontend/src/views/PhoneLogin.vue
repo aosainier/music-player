@@ -1,9 +1,5 @@
 <template>
-    <AuthLayout title="手机号登录" subtitle="使用手机号快速登录">
-        <template #icon>
-            <Iphone />
-        </template>
-
+    <AuthLayout title="欢迎回来" subtitle="使用手机号快速登录，继续你的音乐旅程" auth-tab="phone">
         <el-form ref="phoneLoginFormRef" :model="phoneLoginForm" :rules="rules" label-width="0">
             <el-form-item prop="phone">
                 <el-input
@@ -69,19 +65,16 @@
             </el-form-item>
         </el-form>
 
-        <div class="back-login" @click="goLogin">
-            <el-icon>
-                <Back />
-            </el-icon>
-            <span>密码登录</span>
-        </div>
+        <template #footer>
+            还没有账号？<span @click="goRegister">立即注册</span>
+        </template>
     </AuthLayout>
 </template>
 
 <script setup>
 import { ref, reactive, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Iphone, Message, Back } from '@element-plus/icons-vue'
+import { Iphone, Message } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '../components/AuthLayout.vue'
 import ImageCaptcha from '../components/ImageCaptcha.vue'
@@ -233,8 +226,8 @@ const handleLogin = async () => {
     }
 }
 
-const goLogin = () => {
-    router.push({ path: '/login', query: { room: route.query.room } })
+const goRegister = () => {
+    router.push({ path: '/register', query: { room: route.query.room } })
 }
 
 onUnmounted(() => {
@@ -246,47 +239,4 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.auth-button {
-    width: 100%;
-    height: 48px;
-    border: none;
-    border-radius: 12px;
-    font-size: 16px;
-    letter-spacing: 4px;
-    background: linear-gradient(135deg, #409eff, #8b5cf6);
-    transition: all 0.3s;
-}
-
-.auth-button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(64, 158, 255, 0.35);
-}
-
-.code-button {
-    height: 38px;
-    border: none;
-    color: #409eff;
-    background: transparent;
-}
-
-.code-button:hover {
-    color: #337ecc;
-    background: transparent;
-}
-
-.back-login {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 5px;
-    margin-top: 8px;
-    color: #909399;
-    font-size: 14px;
-    cursor: pointer;
-    transition: all 0.3s;
-}
-
-.back-login:hover {
-    color: #409eff;
-}
 </style>
