@@ -21,9 +21,27 @@
 
 ## 界面演示
 
-![播放器与同步歌词界面](docs/screenshot-player.png)
+![首页的每日推荐与推荐歌单](docs/screenshot-home.png)
 
-![创作者上传审核与管理员风控闭环演示](docs/multi-role-demo.gif)
+截图来自当前 Vue 前端在 Chrome 中的实际渲染。账号、曲目、封面和推荐结果均为演示数据。
+
+<details>
+<summary>AI 主题歌单 · 从一句描述到歌曲列表</summary>
+
+选择「适合散步的舒缓中文歌」，页面将语种、节奏和场景与匹配曲目一起展示。可以直接播放，也可以修改名称后保存为私有歌单。
+
+![主题解析、匹配曲目与已保存的歌单](docs/screenshot-theme-playlists.png)
+
+</details>
+
+<details>
+<summary>登录与个人资料 · 热榜封面轮播、省市联动</summary>
+
+![账号密码与手机号登录入口](docs/screenshot-login.png)
+
+![选择浙江省后展开城市列表](docs/screenshot-profile.png)
+
+</details>
 
 ---
 
@@ -209,7 +227,9 @@ docker compose up -d --build --wait
 - 体验环境关闭 AI 歌词生成和验证码日志。仓库只含测试曲目元数据，不附带音频。可将有权使用的 MP3 用 `docker compose cp ./test.mp3 backend:/app/uploads/music/test.mp3` 放到测试歌曲路径。
 - 用 `docker compose ps` 检查状态，`init-secrets` 正常完成后退出。用 `docker compose logs --tail=80 backend` 排查后端，用 `docker compose down` 停止并保留数据。
 
-### 可选监控环境
+<details>
+<summary>可选监控环境 · Prometheus 与 Grafana</summary>
+
 
 在根目录 `.env` 中为 `SPRING_RABBITMQ_PASSWORD` 设置独立随机密码。使用[监控配置](monitoring/compose.yml)启动，已有普通 Compose 环境会重建后端。保留默认的歌词生成关闭设置也可观察空队列。
 
@@ -221,7 +241,11 @@ docker compose -f docker-compose.yml -f monitoring/compose.yml up -d --build --w
 
 Grafana 允许本机匿名只读访问。管理端口 8081 和 RabbitMQ 指标端口 15692 仅在容器网络内使用。停止时执行 `docker compose -f docker-compose.yml -f monitoring/compose.yml down`，保留数据卷。
 
-### 本机开发
+</details>
+
+<details>
+<summary>本机开发与数据库迁移</summary>
+
 
 依赖：JDK 17、MySQL 8.0、Redis 7、Node.js `^22.18.0 || >=24.12.0`（MinIO 与 Python AI 歌词为可选项）。
 
@@ -249,6 +273,8 @@ Grafana 允许本机匿名只读访问。管理端口 8081 和 RabbitMQ 指标�
    打开 `http://localhost:5173` 注册账号即可体验。将自备测试音频保存至 `uploads/music/test.mp3`（可选同名 `test.lrc`）可试听默认曲目。
 
 登录后从左侧「一起听歌」创建房间，并分享邀请码或邀请链接。多后端实例需共用 Redis。Vite 和 [Nginx 示例](tools/nginx-local.conf) 已配置 `/ws/rooms` 的 WebSocket 转发。
+
+</details>
 
 <details>
 <summary>进阶配置：AI 歌词、音乐推荐、测试与存储迁移</summary>
@@ -389,4 +415,4 @@ java -jar target/first-springboot-0.0.1-SNAPSHOT.jar `
 
 ## 许可证
 
-采用 [PolyForm Noncommercial 1.0.0](LICENSE) 许可，仅用于学习与作品展示。仓库不含任何受版权保护的音频或封面文件，测试媒体需自行准备并遵守相应授权。
+采用 [PolyForm Noncommercial 1.0.0](LICENSE) 许可，仅用于学习与作品展示。演示使用虚构账号和示例封面，不提供真实用户资料或商业曲库音视频。测试媒体需自行准备并遵守相应授权。
