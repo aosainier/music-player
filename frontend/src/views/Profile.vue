@@ -70,20 +70,20 @@
                 <div class="form-item">
                     <div class="form-label">地区：</div>
                     <div class="region-select">
-                        <el-select v-model="form.province" placeholder="请选择省份">
+                        <el-select v-model="form.province" placeholder="请选择省份" @change="onProvinceChange">
                             <el-option
                                 v-for="province in provinces"
-                                :key="province"
-                                :label="province"
-                                :value="province"
+                                :key="province.value"
+                                :label="province.label"
+                                :value="province.value"
                             />
                         </el-select>
                         <el-select v-model="form.city" placeholder="请选择城市">
                             <el-option
                                 v-for="city in cities"
-                                :key="city"
-                                :label="city"
-                                :value="city"
+                                :key="city.value"
+                                :label="city.label"
+                                :value="city.value"
                             />
                         </el-select>
                     </div>
@@ -124,12 +124,13 @@
 </template>
 
 <script setup>
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Picture } from '@element-plus/icons-vue'
 import avatar from '../assets/default.jpg'
 import { getUserInfo, updateProfile, uploadAvatar } from '../api/user'
+import { regionData, regionLabels, provinceOrder, cityDisplay } from '../utils/regionData'
 
 const router = useRouter()
 
@@ -149,46 +150,19 @@ const currentYear = new Date().getFullYear()
 const years = Array.from({ length: 100 }, (_, i) => currentYear - i)
 const days = Array.from({ length: 31 }, (_, i) => i + 1)
 
-const provinces = [
-    '湖南',
-    '湖北',
-    '广东',
-    '广西',
-    '江西',
-    '贵州',
-    '四川',
-    '云南',
-    '福建',
-    '浙江',
-    '江苏',
-    '安徽',
-    '山东',
-    '河南',
-    '河北',
-    '山西',
-    '陕西',
-    '甘肃',
-    '辽宁',
-    '吉林',
-    '黑龙江'
-]
+// 左侧：直辖市/特别行政区分组 + 各省，显示带后缀；值仍为短名以兼容已存数据
+const provinces = provinceOrder.map((value) => ({ value, label: regionLabels[value] || value }))
 
-const cities = [
-    '益阳',
-    '长沙',
-    '郴州',
-    '岳阳',
-    '常德',
-    '株洲',
-    '湘潭',
-    '衡阳',
-    '娄底',
-    '邵阳',
-    '永州',
-    '怀化',
-    '张家界',
-    '湘西'
-]
+// 右侧：随所选省份联动，显示“xx市/xx自治州”等全名；值为短名
+const cities = computed(() => {
+    const names = Object.hasOwn(regionData, form.province) ? regionData[form.province] : []
+    return names.map((value) => ({ value, label: cityDisplay(value) }))
+})
+
+// 仅在用户切换省份时校验城市，保留旧资料中的历史地区值。
+function onProvinceChange() {
+    if (!cities.value.some(({ value }) => value === form.city)) form.city = ''
+}
 
 // 加载用户信息
 const loadUserInfo = async () => {
