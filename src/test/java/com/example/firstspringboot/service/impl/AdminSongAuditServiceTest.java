@@ -43,6 +43,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -116,6 +117,41 @@ class AdminSongAuditServiceTest {
         var second = page.getItems().get(1);
         assertThat(second.getPreviewUrl()).isEqualTo("/admin/songs/2/local-audio");
         assertThat(second.getCreatorUsername()).isNull();
+    }
+
+    @Test
+    void pendingPageWithoutCreatorsKeepsSongsAndSkipsUserLookup() {
+        Song song = pendingSong(3L, null, "/uploads/music/local.mp3", null);
+        when(songMapper.selectCount(any())).thenReturn(1L);
+        when(songMapper.selectList(any())).thenReturn(List.of(song));
+
+        var page = service.listPendingSongs(1, 20);
+
+        assertThat(page.getItems()).singleElement().satisfies(item -> {
+            assertThat(item.getId()).isEqualTo(3L);
+            assertThat(item.getCreatorId()).isNull();
+            assertThat(item.getCreatorUsername()).isNull();
+            assertThat(item.getPreviewUrl()).isEqualTo("/admin/songs/3/local-audio");
+        });
+        verifyNoInteractions(userMapper);
+    }
+
+    @Test
+    void bannedPageWithoutCreatorsKeepsSongsAndSkipsUserLookup() {
+        Song song = bannedResultAsEntity(4L);
+        song.setCreatorId(null);
+        when(songMapper.selectCount(any())).thenReturn(1L);
+        when(songMapper.selectList(any())).thenReturn(List.of(song));
+
+        var page = service.listBannedSongs(1, 20);
+
+        assertThat(page.getItems()).singleElement().satisfies(item -> {
+            assertThat(item.getId()).isEqualTo(4L);
+            assertThat(item.getCreatorId()).isNull();
+            assertThat(item.getCreatorUsername()).isNull();
+            assertThat(item.getBanReason()).isEqualTo(song.getBanReason());
+        });
+        verifyNoInteractions(userMapper);
     }
 
     @Test

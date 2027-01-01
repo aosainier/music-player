@@ -17,6 +17,7 @@ import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuditLogService;
 import com.example.firstspringboot.service.CreatorApplicationService;
+import com.example.firstspringboot.utils.PageUtil;
 import com.example.firstspringboot.vo.AdminCreatorApplicationVO;
 import com.example.firstspringboot.vo.CreatorApplicationVO;
 import com.example.firstspringboot.vo.PageVO;
@@ -35,7 +36,6 @@ import java.util.stream.Collectors;
 @Service("creatorApplicationService")
 public class CreatorApplicationServiceImpl implements CreatorApplicationService {
     private static final int ACTIVE_USER_STATUS = 1;
-    private static final int MAX_PAGE_SIZE = 100;
 
     @Resource
     private CreatorApplicationMapper creatorApplicationMapper;
@@ -91,12 +91,7 @@ public class CreatorApplicationServiceImpl implements CreatorApplicationService 
 
     @Override
     public PageVO<AdminCreatorApplicationVO> listApplications(CreatorApplicationStatus status, int page, int pageSize) {
-        if (page < 1) {
-            throw new IllegalArgumentException("页码必须大于等于1");
-        }
-        if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException("每页数量须在1至100之间");
-        }
+        PageUtil.validate(page, pageSize);
 
         long total = creatorApplicationMapper.selectCount(new LambdaQueryWrapper<CreatorApplication>()
                 .eq(status != null, CreatorApplication::getStatus, status));

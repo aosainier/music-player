@@ -2,7 +2,6 @@ package com.example.firstspringboot.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.example.firstspringboot.utils.SongVisibilityUtil;
 import com.example.firstspringboot.dto.AdminReportHandleDTO;
 import com.example.firstspringboot.dto.ContentReportCreateDTO;
 import com.example.firstspringboot.entity.ContentReport;
@@ -24,6 +23,8 @@ import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.AuditLogService;
 import com.example.firstspringboot.service.ContentReportService;
 import com.example.firstspringboot.service.LyricService;
+import com.example.firstspringboot.utils.PageUtil;
+import com.example.firstspringboot.utils.SongVisibilityUtil;
 import com.example.firstspringboot.vo.AdminReportVO;
 import com.example.firstspringboot.vo.ContentReportVO;
 import com.example.firstspringboot.vo.LyricVO;
@@ -54,7 +55,6 @@ import java.util.stream.Collectors;
 @AllArgsConstructor
 public class ContentReportServiceImpl implements ContentReportService {
 
-    private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_REASON_LENGTH = 1000;
     private static final int MAX_EVIDENCE_LENGTH = 16000;
 
@@ -121,7 +121,7 @@ public class ContentReportServiceImpl implements ContentReportService {
     @Override
     public PageVO<MyReportVO> listMyReports(int page, int pageSize) {
         Long reporterId = LoginUserContext.requireLoginId("请先登录");
-        validatePage(page, pageSize);
+        PageUtil.validate(page, pageSize);
         long offset = (long) (page - 1) * pageSize;
         long total = contentReportMapper.selectCount(new LambdaQueryWrapper<ContentReport>()
                 .eq(ContentReport::getReporterId, reporterId));
@@ -139,19 +139,10 @@ public class ContentReportServiceImpl implements ContentReportService {
         return new PageVO<>(page, pageSize, total, items);
     }
 
-    private static void validatePage(int page, int pageSize) {
-        if (page < 1) {
-            throw new IllegalArgumentException("页码必须大于等于1");
-        }
-        if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException("每页数量须在1至100之间");
-        }
-    }
-
     @Override
     public PageVO<AdminReportVO> listReports(ContentReportStatus status, ContentReportTargetType targetType,
                                          int page, int pageSize) {
-        validatePage(page, pageSize);
+        PageUtil.validate(page, pageSize);
         LambdaQueryWrapper<ContentReport> countQuery = buildFilterQuery(status, targetType);
         long total = contentReportMapper.selectCount(countQuery);
         long offset = (long) (page - 1) * pageSize;

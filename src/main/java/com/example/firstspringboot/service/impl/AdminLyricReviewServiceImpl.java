@@ -19,6 +19,7 @@ import com.example.firstspringboot.service.AuditLogService;
 import com.example.firstspringboot.service.LyricAudioService;
 import com.example.firstspringboot.service.LyricEditorialService;
 import com.example.firstspringboot.utils.LrcUtil;
+import com.example.firstspringboot.utils.PageUtil;
 import com.example.firstspringboot.vo.AdminFailedLyricVO;
 import com.example.firstspringboot.vo.AdminLyricReviewVO;
 import com.example.firstspringboot.vo.LyricFailureCountVO;
@@ -51,7 +52,6 @@ import java.util.stream.Collectors;
 @AllArgsConstructor
 public class AdminLyricReviewServiceImpl implements AdminLyricReviewService {
 
-    private static final int MAX_PAGE_SIZE = 100;
     private static final double MAX_ABS_OFFSET_SECONDS = 300.0;
 
     @Resource
@@ -90,7 +90,7 @@ public class AdminLyricReviewServiceImpl implements AdminLyricReviewService {
 
     @Override
     public PageVO<AdminLyricReviewVO> listReviewQueue(int page, int pageSize) {
-        validatePage(page, pageSize);
+        PageUtil.validate(page, pageSize);
 
         long total = songLyricJobMapper.countLatestReviewJobs();
         long offset = (long) (page - 1) * pageSize;
@@ -147,7 +147,7 @@ public class AdminLyricReviewServiceImpl implements AdminLyricReviewService {
 
     @Override
     public PageVO<AdminFailedLyricVO> listFailedQueue(int page, int pageSize) {
-        validatePage(page, pageSize);
+        PageUtil.validate(page, pageSize);
         long total = songLyricJobMapper.countLatestFailedJobs();
         long offset = (long) (page - 1) * pageSize;
         if (offset >= total) {
@@ -211,15 +211,6 @@ public class AdminLyricReviewServiceImpl implements AdminLyricReviewService {
             case "WORKER_ERROR" -> "歌词任务处理异常，请检查服务日志后重试";
             default -> "历史任务未记录失败原因，请查看服务日志或转人工";
         };
-    }
-
-    private void validatePage(int page, int pageSize) {
-        if (page < 1) {
-            throw new IllegalArgumentException("页码必须大于等于1");
-        }
-        if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException("每页数量须在1至100之间");
-        }
     }
 
     private Map<Long, Song> songsById(List<Long> songIds) {

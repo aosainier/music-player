@@ -2,7 +2,6 @@ package com.example.firstspringboot.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.example.firstspringboot.utils.SongVisibilityUtil;
 import com.example.firstspringboot.dto.AdminSongAuditDTO;
 import com.example.firstspringboot.dto.AdminSongBanDTO;
 import com.example.firstspringboot.dto.AdminSongUnbanDTO;
@@ -19,6 +18,8 @@ import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.AdminSongAuditService;
 import com.example.firstspringboot.service.AuditLogService;
+import com.example.firstspringboot.utils.PageUtil;
+import com.example.firstspringboot.utils.SongVisibilityUtil;
 import com.example.firstspringboot.vo.AdminBannedSongVO;
 import com.example.firstspringboot.vo.AdminPendingSongVO;
 import com.example.firstspringboot.vo.AdminSongAuditVO;
@@ -47,8 +48,6 @@ import java.util.stream.Collectors;
 @AllArgsConstructor
 public class AdminSongAuditServiceImpl implements AdminSongAuditService {
 
-    private static final int MAX_PAGE_SIZE = 100;
-
     @Resource
     private SongMapper songMapper;
 
@@ -63,12 +62,7 @@ public class AdminSongAuditServiceImpl implements AdminSongAuditService {
 
     @Override
     public PageVO<AdminPendingSongVO> listPendingSongs(int page, int pageSize) {
-        if (page < 1) {
-            throw new IllegalArgumentException("页码必须大于等于1");
-        }
-        if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException("每页数量须在1至100之间");
-        }
+        PageUtil.validate(page, pageSize);
 
         long total = songMapper.selectCount(new LambdaQueryWrapper<Song>()
                 .eq(Song::getAuditStatus, SongAuditStatus.PENDING)
@@ -84,21 +78,12 @@ public class AdminSongAuditServiceImpl implements AdminSongAuditService {
                 .orderByAsc(Song::getCreateTime, Song::getId)
                 .last("LIMIT " + offset + ", " + pageSize));
 
-        List<Long> creatorIds = songs.stream()
-                .map(Song::getCreatorId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        Map<Long, User> creators = creatorIds.isEmpty()
-                ? Map.of()
-                : userMapper.selectBatchIds(creatorIds).stream()
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a));
+        Map<Long, User> creators = loadCreators(songs);
 
         List<AdminPendingSongVO> items = songs.stream()
                 .map(song -> AdminPendingSongVO.from(
                         song,
-                        creators.get(song.getCreatorId()),
+                        song.getCreatorId() == null ? null : creators.get(song.getCreatorId()),
                         audioPreviewUrlResolver.resolve(song.getId(), song.getUrl())))
                 .toList();
         return new PageVO<>(page, pageSize, total, items);
@@ -281,12 +266,7 @@ public class AdminSongAuditServiceImpl implements AdminSongAuditService {
 
     @Override
     public PageVO<AdminBannedSongVO> listBannedSongs(int page, int pageSize) {
-        if (page < 1) {
-            throw new IllegalArgumentException("页码必须大于等于1");
-        }
-        if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException("每页数量须在1至100之间");
-        }
+        PageUtil.validate(page, pageSize);
 
         long total = songMapper.selectCount(new LambdaQueryWrapper<Song>()
                 .eq(Song::getModerationStatus, SongModerationStatus.BANNED));
@@ -300,19 +280,11 @@ public class AdminSongAuditServiceImpl implements AdminSongAuditService {
                 .orderByDesc(Song::getBannedAt, Song::getId)
                 .last("LIMIT " + offset + ", " + pageSize));
 
-        List<Long> creatorIds = songs.stream()
-                .map(Song::getCreatorId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        Map<Long, User> creators = creatorIds.isEmpty()
-                ? Map.of()
-                : userMapper.selectBatchIds(creatorIds).stream()
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a));
+        Map<Long, User> creators = loadCreators(songs);
 
         List<AdminBannedSongVO> items = songs.stream()
-                .map(song -> AdminBannedSongVO.from(song, creators.get(song.getCreatorId())))
+                .map(song -> AdminBannedSongVO.from(song,
+                        song.getCreatorId() == null ? null : creators.get(song.getCreatorId())))
                 .toList();
         return new PageVO<>(page, pageSize, total, items);
     }
@@ -326,6 +298,20 @@ public class AdminSongAuditServiceImpl implements AdminSongAuditService {
     @Override
     public AdminSongAuditVO getModerationDetails(Long songId) {
         return AdminSongAuditVO.from(requireExistingSong(songId));
+    }
+
+    private Map<Long, User> loadCreators(List<Song> songs) {
+        List<Long> creatorIds = songs.stream()
+                .map(Song::getCreatorId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (creatorIds.isEmpty()) {
+            return Map.of();
+        }
+        return userMapper.selectBatchIds(creatorIds).stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a));
     }
 
     private Song requireExistingSong(Long songId) {

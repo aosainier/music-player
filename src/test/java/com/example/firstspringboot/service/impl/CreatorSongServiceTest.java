@@ -233,6 +233,20 @@ class CreatorSongServiceTest {
     }
 
     @Test
+    void resubmitRejectsMissingSongsAndOtherCreatorsBeforeUpdating() {
+        var request = new CreatorSongResubmitDTO("修改后的歌名", null, null, null, null, null, null);
+        when(songMapper.selectByIdForUpdate(42L))
+                .thenReturn(song(42L, OTHER_CREATOR_ID, SongAuditStatus.REJECTED, SongPublishStatus.OFFLINE));
+
+        assertThatThrownBy(() -> service.resubmitSong(42L, request))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.resubmitSong(43L, request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("歌曲不存在");
+        verify(songMapper, never()).update(isNull(), any());
+    }
+
+    @Test
     void resubmitAllowsRejectedNormalSongAndBlocksBannedSong() {
         Song rejected = song(40L, CREATOR_ID, SongAuditStatus.REJECTED, SongPublishStatus.OFFLINE);
         Song resubmitted = song(40L, CREATOR_ID, SongAuditStatus.PENDING, SongPublishStatus.OFFLINE);

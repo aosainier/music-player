@@ -34,8 +34,9 @@ import com.example.firstspringboot.service.AuditLogService;
 import com.example.firstspringboot.service.CreatorSongService;
 import com.example.firstspringboot.service.FileUploadRecordService;
 import com.example.firstspringboot.service.LyricGenerationService;
-import com.example.firstspringboot.utils.SongVisibilityUtil;
 import com.example.firstspringboot.utils.AudioUrlUtil;
+import com.example.firstspringboot.utils.PageUtil;
+import com.example.firstspringboot.utils.SongVisibilityUtil;
 import com.example.firstspringboot.vo.CreatorSongVO;
 import com.example.firstspringboot.vo.CreatorStatsOverviewVO;
 import com.example.firstspringboot.vo.PageVO;
@@ -62,7 +63,6 @@ import java.util.Set;
 public class CreatorSongServiceImpl implements CreatorSongService {
 
     private static final Set<String> ALLOWED_AUDIO_EXTS = Set.of("mp3", "flac", "wav");
-    private static final int MAX_PAGE_SIZE = 100;
 
     @Resource
     private SongMapper songMapper;
@@ -157,12 +157,7 @@ public class CreatorSongServiceImpl implements CreatorSongService {
     @Override
     public PageVO<CreatorSongVO> listMySongs(int page, int pageSize) {
         Long userId = LoginUserContext.requireLoginId("请先登录");
-        if (page < 1) {
-            throw new IllegalArgumentException("页码必须大于等于1");
-        }
-        if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException("每页数量须在1至100之间");
-        }
+        PageUtil.validate(page, pageSize);
 
         long total = songMapper.selectCount(new LambdaQueryWrapper<Song>()
                 .eq(Song::getCreatorId, userId));
@@ -194,13 +189,7 @@ public class CreatorSongServiceImpl implements CreatorSongService {
             throw new IllegalArgumentException("上下架状态不能为空");
         }
 
-        Song song = songMapper.selectByIdForUpdate(songId);
-        if (song == null) {
-            throw new BusinessException("歌曲不存在");
-        }
-        if (!userId.equals(song.getCreatorId())) {
-            throw new AccessDeniedException("无权操作他人的作品");
-        }
+        Song song = lockOwnedSong(songId, userId);
         if (song.getModerationStatus() == SongModerationStatus.BANNED) {
             throw new BusinessException("该作品已被违规封禁，无法自行上架，请联系管理员复核");
         }
@@ -245,13 +234,7 @@ public class CreatorSongServiceImpl implements CreatorSongService {
             throw new IllegalArgumentException("重提内容不能为空");
         }
 
-        Song song = songMapper.selectByIdForUpdate(songId);
-        if (song == null) {
-            throw new BusinessException("歌曲不存在");
-        }
-        if (!userId.equals(song.getCreatorId())) {
-            throw new AccessDeniedException("无权操作他人的作品");
-        }
+        Song song = lockOwnedSong(songId, userId);
         if (song.getModerationStatus() == SongModerationStatus.BANNED) {
             throw new BusinessException("已封禁歌曲不可直接重提，请联系管理员解封");
         }
@@ -375,6 +358,17 @@ public class CreatorSongServiceImpl implements CreatorSongService {
 
         long likeCount = songLikeMapper.countBySongId(songId);
         return new SongPlayTrendVO(song.getId(), song.getName(), days, likeCount, List.copyOf(trend));
+    }
+
+    private Song lockOwnedSong(Long songId, Long userId) {
+        Song song = songMapper.selectByIdForUpdate(songId);
+        if (song == null) {
+            throw new BusinessException("歌曲不存在");
+        }
+        if (!userId.equals(song.getCreatorId())) {
+            throw new AccessDeniedException("无权操作他人的作品");
+        }
+        return song;
     }
 
     private Map<Long, String> loadLatestJobStatuses(List<Song> songs) {
