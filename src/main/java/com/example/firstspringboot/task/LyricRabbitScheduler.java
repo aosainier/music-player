@@ -21,15 +21,27 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+/**
+ * 定时向 RabbitMQ 投递到期的歌词生成任务，消费消息后按任务 ID 触发处理。
+ */
 @Slf4j
 @Component
 @NoArgsConstructor
 @AllArgsConstructor
 @ConditionalOnProperty(prefix = "lyric.generation.rabbit", name = "enabled", havingValue = "true")
 public class LyricRabbitScheduler {
+
+    /** 投递失败后的重试间隔（毫秒） */
     private static final long RETRY_MS = 5_000;
+
+    /** 当前调度实例抢占投递任务的有效期（毫秒） */
     private static final long RESERVATION_MS = 10_000;
+
+    /** 消息投递成功后再次检查任务的间隔（毫秒） */
     private static final long CHECK_DELIVERY_MS = 300_000;
+
+    /** 等待 RabbitMQ 发布确认的超时时间（秒） */
+    private static final long CONFIRM_TIMEOUT_SECONDS = 3;
 
     @Resource
     private LyricJobOutboxMapper lyricJobOutboxMapper;
@@ -59,15 +71,7 @@ public class LyricRabbitScheduler {
                 continue;
             }
             try {
-                var correlation = new CorrelationData();
-                rabbitTemplate.convertAndSend("", options.getQueue(), Long.toString(jobId), message -> {
-                    message.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
-                    return message;
-                }, correlation);
-                var confirm = correlation.getFuture().get(3, TimeUnit.SECONDS);
-                if (!confirm.isAck() || correlation.getReturned() != null) {
-                    throw new IllegalStateException("RabbitMQ did not accept the lyric job");
-                }
+                sendAndConfirm(options.getQueue(), jobId);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
@@ -78,6 +82,20 @@ public class LyricRabbitScheduler {
                 return;
             }
             lyricJobOutboxMapper.postpone(jobId, reservedUntil, clock.millis() + CHECK_DELIVERY_MS);
+        }
+    }
+
+    private void sendAndConfirm(String queue, long jobId)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        var correlation = new CorrelationData();
+        rabbitTemplate.convertAndSend("", queue, Long.toString(jobId), message -> {
+            message.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+            return message;
+        }, correlation);
+        var confirm = correlation.getFuture().get(CONFIRM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        // 即使交换机确认接收，无法路由到队列的消息也需要重试。
+        if (!confirm.isAck() || correlation.getReturned() != null) {
+            throw new IllegalStateException("RabbitMQ did not accept the lyric job");
         }
     }
 

@@ -1,7 +1,7 @@
 package com.example.firstspringboot.config;
 
 import com.example.firstspringboot.common.Result;
-import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.example.firstspringboot.security.JwtAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletResponse;

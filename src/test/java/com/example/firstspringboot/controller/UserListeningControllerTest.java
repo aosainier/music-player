@@ -3,7 +3,7 @@ package com.example.firstspringboot.controller;
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.exception.UnauthorizedException;
-import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.example.firstspringboot.security.JwtAuthenticationFilter;
 import com.example.firstspringboot.mapper.AnnualListeningMapper;
 import com.example.firstspringboot.mapper.AnnualReportMapper;
 import com.example.firstspringboot.mapper.SongPlayEventMapper;

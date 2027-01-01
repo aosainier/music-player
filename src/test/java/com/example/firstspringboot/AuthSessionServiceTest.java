@@ -4,7 +4,7 @@ import com.example.firstspringboot.config.JwtProperties;
 import com.example.firstspringboot.entity.User;
 import com.example.firstspringboot.entity.UserSession;
 import com.example.firstspringboot.exception.UnauthorizedException;
-import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.example.firstspringboot.security.JwtAuthenticationFilter;
 import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.mapper.UserSessionMapper;
 import com.example.firstspringboot.service.AuthSessionService;

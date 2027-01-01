@@ -5,7 +5,7 @@ import com.example.firstspringboot.vo.PageVO;
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.dto.AdminLyricApproveDTO;
 import com.example.firstspringboot.enums.UserRole;
-import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.example.firstspringboot.security.JwtAuthenticationFilter;
 import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AdminLyricReviewService;
 import com.example.firstspringboot.service.AuthSessionService;

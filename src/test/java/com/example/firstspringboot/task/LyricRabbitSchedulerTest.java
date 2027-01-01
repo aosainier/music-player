@@ -67,6 +67,25 @@ class LyricRabbitSchedulerTest {
     }
 
     @Test
+    void interruptionStopsDispatchWithoutChangingReservation() {
+        arrangeDueJobs(new LyricJobDispatchDTO(1, 0), new LyricJobDispatchDTO(2, 0));
+        when(outbox.postpone(eq(1L), eq(0L), anyLong())).thenReturn(1);
+        doAnswer(call -> {
+            Thread.currentThread().interrupt();
+            return null;
+        }).when(rabbit).convertAndSend(eq(""), eq("music.lyric.jobs"), eq("1"),
+                any(MessagePostProcessor.class), any(CorrelationData.class));
+
+        try {
+            scheduler.publishDue();
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        verify(outbox, times(1)).postpone(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
     void rejectsMalformedMessagesAndDelegatesPositiveJobId() {
         assertThrows(AmqpRejectAndDontRequeueException.class, () -> scheduler.consume("garbage"));
         assertThrows(AmqpRejectAndDontRequeueException.class, () -> scheduler.consume("0"));

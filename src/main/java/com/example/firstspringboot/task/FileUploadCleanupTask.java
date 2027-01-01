@@ -46,13 +46,44 @@ public class FileUploadCleanupTask {
     @Transactional
     public CleanupResult cleanExpiredUploads() {
         LocalDateTime now = LocalDateTime.now(clock);
-        int markedExpired = fileUploadRecordMapper.update(null, new LambdaUpdateWrapper<FileUploadRecord>()
+        int markedExpired = markExpiredUploads(now);
+        int cleaned = 0;
+        List<String> failureReasons = new ArrayList<>();
+
+        for (FileUploadRecord candidate : findCleanupCandidates(now)) {
+            // 候选记录可能已被绑定，必须以加锁后的状态为准。
+            FileUploadRecord locked = fileUploadRecordMapper.selectByIdForUpdate(candidate.getId());
+            if (!canClean(locked, now)) {
+                continue;
+            }
+            try {
+                if (cleanRecord(locked, now)) {
+                    cleaned++;
+                }
+            } catch (RuntimeException e) {
+                String reason = locked.getBucket() + "/" + locked.getObjectKey() + ": " + e.getMessage();
+                failureReasons.add(reason);
+                log.warn("清理过期临时上传对象失败，将在下次调度重试：{}", reason);
+            }
+        }
+
+        int failed = failureReasons.size();
+        if (markedExpired > 0 || cleaned > 0 || failed > 0) {
+            log.info("临时上传清理完成：标记过期={}，清理成功={}，清理失败={}", markedExpired, cleaned, failed);
+        }
+        return new CleanupResult(markedExpired, cleaned, failed, List.copyOf(failureReasons));
+    }
+
+    private int markExpiredUploads(LocalDateTime now) {
+        return fileUploadRecordMapper.update(null, new LambdaUpdateWrapper<FileUploadRecord>()
                 .eq(FileUploadRecord::getFileType, FileUploadType.AUDIO)
                 .in(FileUploadRecord::getStatus, List.of(FileUploadStatus.UPLOADING, FileUploadStatus.VERIFIED))
                 .le(FileUploadRecord::getExpiresAt, now)
                 .set(FileUploadRecord::getStatus, FileUploadStatus.EXPIRED));
+    }
 
-        List<FileUploadRecord> candidates = fileUploadRecordMapper.selectList(new LambdaQueryWrapper<FileUploadRecord>()
+    private List<FileUploadRecord> findCleanupCandidates(LocalDateTime now) {
+        return fileUploadRecordMapper.selectList(new LambdaQueryWrapper<FileUploadRecord>()
                 .eq(FileUploadRecord::getFileType, FileUploadType.AUDIO)
                 .and(query -> query.eq(FileUploadRecord::getStatus, FileUploadStatus.EXPIRED)
                         .or().eq(FileUploadRecord::getStatus, FileUploadStatus.BOUND)
@@ -61,56 +92,37 @@ public class FileUploadCleanupTask {
                         .likeRight(FileUploadRecord::getObjectKey, StorageFileUtil.TEMP_AUDIO_PREFIX))
                 .orderByAsc(FileUploadRecord::getExpiresAt, FileUploadRecord::getId)
                 .last("LIMIT " + BATCH_LIMIT));
-
-        int cleaned = 0;
-        int failed = 0;
-        List<String> failureReasons = new ArrayList<>();
-
-        for (FileUploadRecord candidate : candidates) {
-            FileUploadRecord locked = fileUploadRecordMapper.selectByIdForUpdate(candidate.getId());
-            if (locked == null || locked.getFileType() != FileUploadType.AUDIO) {
-                continue;
-            }
-            boolean expired = locked.getStatus() == FileUploadStatus.EXPIRED;
-            if (!expired && !canCleanBoundTemp(locked, now)) {
-                continue;
-            }
-            try {
-                storageService.deleteObject(locked.getBucket(), locked.getObjectKey());
-                if (expired && isTemporaryKey(locked.getObjectKey())) {
-                    // 固化成功后若作品事务回滚，还需回收未关联的正式副本。
-                    storageService.deleteObject(locked.getBucket(),
-                            StorageFileUtil.toFinalAudioKey(locked.getObjectKey()));
-                }
-                LambdaUpdateWrapper<FileUploadRecord> cleanup = new LambdaUpdateWrapper<FileUploadRecord>()
-                        .eq(FileUploadRecord::getId, locked.getId())
-                        .eq(FileUploadRecord::getStatus, locked.getStatus())
-                        .set(FileUploadRecord::getTempCleanedAt, now);
-                if (expired) {
-                    cleanup.set(FileUploadRecord::getStatus, FileUploadStatus.CLEANED);
-                }
-                if (fileUploadRecordMapper.update(null, cleanup) == 1) {
-                    cleaned += 1;
-                }
-            } catch (RuntimeException e) {
-                failed += 1;
-                String reason = locked.getBucket() + "/" + locked.getObjectKey() + ": " + e.getMessage();
-                failureReasons.add(reason);
-                log.warn("清理过期临时上传对象失败，将在下次调度重试：{}", reason);
-            }
-        }
-
-        if (markedExpired > 0 || cleaned > 0 || failed > 0) {
-            log.info("临时上传清理完成：标记过期={}，清理成功={}，清理失败={}", markedExpired, cleaned, failed);
-        }
-        return new CleanupResult(markedExpired, cleaned, failed, List.copyOf(failureReasons));
     }
 
-    private static boolean canCleanBoundTemp(FileUploadRecord record, LocalDateTime now) {
+    private static boolean canClean(FileUploadRecord record, LocalDateTime now) {
+        if (record == null || record.getFileType() != FileUploadType.AUDIO) {
+            return false;
+        }
+        if (record.getStatus() == FileUploadStatus.EXPIRED) {
+            return true;
+        }
+        // 已绑定的作品只能清理临时副本，不能删除正式音频。
         return record.getStatus() == FileUploadStatus.BOUND && record.getTempCleanedAt() == null
                 && record.getExpiresAt() != null && !record.getExpiresAt().isAfter(now)
                 && isTemporaryKey(record.getObjectKey()) && record.getFinalObjectKey() != null
                 && !record.getObjectKey().equals(record.getFinalObjectKey());
+    }
+
+    private boolean cleanRecord(FileUploadRecord record, LocalDateTime now) {
+        boolean expired = record.getStatus() == FileUploadStatus.EXPIRED;
+        storageService.deleteObject(record.getBucket(), record.getObjectKey());
+        if (expired && isTemporaryKey(record.getObjectKey())) {
+            // 固化成功后若作品事务回滚，还需回收未关联的正式副本。
+            storageService.deleteObject(record.getBucket(), StorageFileUtil.toFinalAudioKey(record.getObjectKey()));
+        }
+        LambdaUpdateWrapper<FileUploadRecord> cleanup = new LambdaUpdateWrapper<FileUploadRecord>()
+                .eq(FileUploadRecord::getId, record.getId())
+                .eq(FileUploadRecord::getStatus, record.getStatus())
+                .set(FileUploadRecord::getTempCleanedAt, now);
+        if (expired) {
+            cleanup.set(FileUploadRecord::getStatus, FileUploadStatus.CLEANED);
+        }
+        return fileUploadRecordMapper.update(null, cleanup) == 1;
     }
 
     private static boolean isTemporaryKey(String key) {
@@ -124,12 +136,16 @@ public class FileUploadCleanupTask {
     @AllArgsConstructor
     public static class CleanupResult {
 
+        /** 本轮新标记为过期的记录数 */
         private int markedExpired;
 
+        /** 已删除对象并更新清理状态的记录数 */
         private int cleaned;
 
+        /** 清理失败、等待重试的记录数 */
         private int failed;
 
+        /** 失败对象的存储路径及异常信息 */
         private List<String> failureReasons;
     }
 }

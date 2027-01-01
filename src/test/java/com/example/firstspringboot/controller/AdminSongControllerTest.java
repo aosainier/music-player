@@ -10,7 +10,7 @@ import com.example.firstspringboot.enums.SongAuditStatus;
 import com.example.firstspringboot.enums.SongModerationStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
 import com.example.firstspringboot.enums.UserRole;
-import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.example.firstspringboot.security.JwtAuthenticationFilter;
 import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AdminSongAuditService;
 import com.example.firstspringboot.service.AuthSessionService;

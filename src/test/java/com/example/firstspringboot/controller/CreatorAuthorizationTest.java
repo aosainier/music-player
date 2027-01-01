@@ -7,7 +7,7 @@ import com.example.firstspringboot.dto.CreatorApplyDTO;
 import com.example.firstspringboot.dto.CreatorReviewDTO;
 import com.example.firstspringboot.enums.CreatorApplicationStatus;
 import com.example.firstspringboot.enums.UserRole;
-import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.example.firstspringboot.security.JwtAuthenticationFilter;
 import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.AuthSessionService;

@@ -5,7 +5,7 @@ import com.example.firstspringboot.dto.AudioPresignDTO;
 import com.example.firstspringboot.enums.FileUploadStatus;
 import com.example.firstspringboot.enums.ImageCategory;
 import com.example.firstspringboot.enums.UserRole;
-import com.example.firstspringboot.filter.JwtAuthenticationFilter;
+import com.example.firstspringboot.security.JwtAuthenticationFilter;
 import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.FileUploadRecordService;

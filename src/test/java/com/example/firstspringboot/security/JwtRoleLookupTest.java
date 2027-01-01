@@ -1,4 +1,4 @@
-package com.example.firstspringboot.filter;
+package com.example.firstspringboot.security;
 
 import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.service.AccountRoleCache;
@@ -7,6 +7,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,9 +20,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class JwtRoleLookupTest {
+
     private static final long USER_ID = 42L;
     private static final String TOKEN = "same-access-token";
     private final AuthSessionService sessions = mock(AuthSessionService.class);
@@ -39,7 +43,27 @@ class JwtRoleLookupTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {
+            "/password-reset/send-code", "/password-reset/verify", "/password-reset/confirm",
+            "/user/login", "/user/register", "/user/phone-login", "/user/send-code",
+            "/captcha", "/auth/refresh"
+    })
+    void sessionEntryPointsIgnoreOldAccessToken(String path) throws Exception {
+        var request = new MockHttpServletRequest();
+        request.setServletPath(path);
+        request.addHeader("Authorization", "Bearer expired");
+        var chain = new MockFilterChain();
+
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+        assertThat(chain.getRequest()).isSameAs(request);
+        verifyNoInteractions(sessions, cache);
+    }
+
+    @ParameterizedTest
     @CsvSource({
+        "GET,/songs/1,false",
+        "GET,/user/login/history,false",
         "GET,/report/mine,false",
         "HEAD,/report/mine,false",
         "GET,/admin/songs/1/moderation,true",
