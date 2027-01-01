@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.SongLikeMapper">
+
+    <select id="countByCreatorId" resultType="long">
+        SELECT COUNT(*)
+        FROM song_like sl
+        INNER JOIN song s ON sl.song_id = s.id
+        WHERE s.creator_id = #{creatorId}
+    </select>
+
+    <select id="countBySongId" resultType="long">
+        SELECT COUNT(*)
+        FROM song_like
+        WHERE song_id = #{songId}
+    </select>
+
+    <select id="selectRecentLikes" resultType="long">
+        SELECT song_id
+        FROM song_like
+        WHERE user_id = #{userId}
+        ORDER BY create_time DESC, song_id DESC
+        LIMIT 50
+    </select>
+</mapper>

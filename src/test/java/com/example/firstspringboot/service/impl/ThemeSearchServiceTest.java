@@ -4,8 +4,8 @@ import com.example.firstspringboot.dto.LyricExcerptDTO;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.enums.SongAuditStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
+import com.example.firstspringboot.mapper.SongLyricMapper;
 import com.example.firstspringboot.mapper.SongMapper;
-import com.example.firstspringboot.mapper.ThemeSongMapper;
 import com.example.firstspringboot.utils.ThemeIntentMatcher;
 import com.example.firstspringboot.vo.SongRecommendationVO;
 import com.example.firstspringboot.vo.ThemeSearchVO.Intent;
@@ -33,7 +33,7 @@ class ThemeSearchServiceTest {
     @Mock
     private SongMapper songs;
     @Mock
-    private ThemeSongMapper lyrics;
+    private SongLyricMapper lyrics;
     @Mock
     private ThemeSemanticClient semantic;
 
@@ -73,7 +73,7 @@ class ThemeSearchServiceTest {
         var hidden = song(5, "月光", "中文 舒缓");
         hidden.setPublishStatus(SongPublishStatus.OFFLINE);
         when(songs.selectList(any())).thenReturn(List.of(english, fast, calm, unknown, hidden));
-        when(lyrics.manualLyricExcerpts(any())).thenReturn(List.of());
+        when(lyrics.selectManualLyricExcerpts(any())).thenReturn(List.of());
         when(semantic.search(anyString(), anyInt())).thenReturn(Map.of());
 
         var result = service.searchTheme("适合晚上一个人散步听的舒缓中文歌", 12);
@@ -89,7 +89,7 @@ class ThemeSearchServiceTest {
         var hidden = song(3, "星空", "中文");
         hidden.setPublishStatus(SongPublishStatus.OFFLINE);
         when(songs.selectList(any())).thenReturn(List.of(visible, foreign, hidden));
-        when(lyrics.manualLyricExcerpts(any())).thenReturn(List.of());
+        when(lyrics.selectManualLyricExcerpts(any())).thenReturn(List.of());
         when(semantic.search(anyString(), anyInt())).thenReturn(Map.of(1L, 0.85, 2L, 0.99, 3L, 1.0));
 
         var result = service.searchTheme("想听夜晚的中文歌", 1);
@@ -101,7 +101,7 @@ class ThemeSearchServiceTest {
     void trustedLyricCanSupportChineseLanguageWithoutGenreTag() {
         var song = song(1, "月光", "舒缓");
         when(songs.selectList(any())).thenReturn(List.of(song));
-        when(lyrics.manualLyricExcerpts(any()))
+        when(lyrics.selectManualLyricExcerpts(any()))
                 .thenReturn(List.of(new LyricExcerptDTO(1L, "安静的夜晚月光洒下。")));
         when(semantic.search(anyString(), anyInt())).thenReturn(Map.of());
         assertEquals(1, service.searchTheme("夜晚的舒缓中文歌", 12).getSongs().size());

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.SongPlaySessionMapper">
+
+    <select id="currentDuration" resultType="int">
+        SELECT play_duration
+        FROM song_play_session
+        WHERE user_id = #{userId} AND event_id = #{eventId} AND song_id = #{songId}
+        FOR UPDATE
+    </select>
+
+    <select id="hours" resultType="com.example.firstspringboot.dto.SongPlayHourDTO">
+        SELECT hour_start AS start, play_duration AS seconds, last_played_at AS lastPlayedAt
+        FROM song_play_hour
+        WHERE user_id = #{userId} AND event_id = #{eventId}
+        FOR UPDATE
+    </select>
+
+    <insert id="saveHours">
+        INSERT INTO song_play_hour (user_id, event_id, song_id, hour_start, play_duration, last_played_at)
+        VALUES
+        <foreach collection="hours" item="hour" separator=",">
+            (#{userId}, #{eventId}, #{songId}, #{hour.start}, #{hour.seconds}, #{hour.lastPlayedAt})
+        </foreach>
+        ON DUPLICATE KEY UPDATE
+            last_played_at = IF(VALUES(play_duration) > play_duration, VALUES(last_played_at), last_played_at),
+            play_duration = GREATEST(play_duration, VALUES(play_duration))
+    </insert>
+
+    <insert id="saveProgress">
+        INSERT INTO song_play_session (user_id, event_id, song_id, play_duration, created_at, updated_at)
+        VALUES (#{userId}, #{eventId}, #{songId}, #{playDuration}, #{playedAt}, #{playedAt})
+        ON DUPLICATE KEY UPDATE
+            updated_at = IF(song_id = #{songId} AND play_duration &lt; #{playDuration},
+                            GREATEST(updated_at, #{playedAt}), updated_at),
+            play_duration = IF(song_id = #{songId}, GREATEST(play_duration, #{playDuration}), play_duration)
+    </insert>
+</mapper>

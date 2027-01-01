@@ -2,9 +2,10 @@ package com.example.firstspringboot.service.impl;
 
 import com.example.firstspringboot.dto.LyricExcerptDTO;
 import com.example.firstspringboot.entity.Song;
+import com.example.firstspringboot.mapper.SongLikeMapper;
+import com.example.firstspringboot.mapper.SongLyricMapper;
 import com.example.firstspringboot.mapper.SongMapper;
-import com.example.firstspringboot.mapper.SongRecommendationMapper;
-import com.example.firstspringboot.mapper.ThemeSongMapper;
+import com.example.firstspringboot.mapper.SongPlayEventMapper;
 import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.SongRecommendationService;
 import com.example.firstspringboot.utils.SongVisibilityUtil;
@@ -46,16 +47,19 @@ public class SongRecommendationServiceImpl implements SongRecommendationService 
     private SongMapper songMapper;
 
     @Resource
-    private SongRecommendationMapper songRecommendationMapper;
+    private SongPlayEventMapper songPlayEventMapper;
+
+    @Resource
+    private SongLikeMapper songLikeMapper;
+
+    @Resource
+    private SongLyricMapper songLyricMapper;
 
     @Resource
     private RedisTemplate<String, String> redisTemplate;
 
     @Resource
     private ObjectMapper objectMapper;
-
-    @Resource
-    private ThemeSongMapper themeSongMapper;
 
     @Resource
     private ThemeSemanticClient themeSemanticClient;
@@ -67,9 +71,9 @@ public class SongRecommendationServiceImpl implements SongRecommendationService 
                 .orderByDesc(Song::getPlayCount, Song::getId).last("LIMIT " + POPULAR_POOL));
         Map<Long, Double> weights = new HashMap<>();
         if (userId != null) {
-            songRecommendationMapper.recentPlays(userId).forEach(play -> weights.put(play.getSongId(),
+            songPlayEventMapper.selectRecentPlays(userId).forEach(play -> weights.put(play.getSongId(),
                     Math.min(5, play.getPlays()) / (1.0 + Math.max(0, play.getDaysAgo()) / 7.0)));
-            songRecommendationMapper.recentLikes(userId).forEach(id -> weights.merge(id, 4.0, Double::sum));
+            songLikeMapper.selectRecentLikes(userId).forEach(id -> weights.merge(id, 4.0, Double::sum));
         }
         if (weights.isEmpty()) {
             return popular.stream().limit(limit)
@@ -201,7 +205,7 @@ public class SongRecommendationServiceImpl implements SongRecommendationService 
 
         Map<Long, String> excerpts = new HashMap<>();
         if (!candidates.isEmpty()) {
-            for (LyricExcerptDTO row : themeSongMapper.manualLyricExcerpts(candidates.keySet())) {
+            for (LyricExcerptDTO row : songLyricMapper.selectManualLyricExcerpts(candidates.keySet())) {
                 excerpts.put(row.getSongId(), row.getExcerpt());
             }
         }

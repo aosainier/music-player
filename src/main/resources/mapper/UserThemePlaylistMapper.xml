@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.UserThemePlaylistMapper">
+
+    <select id="listOwned" resultType="com.example.firstspringboot.vo.UserThemePlaylistVO">
+        SELECT p.id, p.title, p.query_text AS query, COUNT(s.id) AS songCount, p.created_at AS createdAt
+        FROM user_theme_playlist p
+        LEFT JOIN user_theme_playlist_song r ON r.playlist_id = p.id
+        LEFT JOIN song s ON s.id = r.song_id AND s.audit_status = 'APPROVED'
+             AND s.publish_status = 'ONLINE' AND s.moderation_status = 'NORMAL'
+        WHERE p.user_id = #{userId}
+        GROUP BY p.id, p.title, p.query_text, p.created_at
+        ORDER BY p.id DESC
+    </select>
+</mapper>

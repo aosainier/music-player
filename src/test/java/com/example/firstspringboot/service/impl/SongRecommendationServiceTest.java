@@ -3,8 +3,9 @@ package com.example.firstspringboot.service.impl;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.enums.SongAuditStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
+import com.example.firstspringboot.mapper.SongLikeMapper;
 import com.example.firstspringboot.mapper.SongMapper;
-import com.example.firstspringboot.mapper.SongRecommendationMapper;
+import com.example.firstspringboot.mapper.SongPlayEventMapper;
 import com.example.firstspringboot.vo.SongRecommendationVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,9 @@ class SongRecommendationServiceTest {
     @Mock
     private SongMapper songs;
     @Mock
-    private SongRecommendationMapper signals;
+    private SongPlayEventMapper songPlayEventMapper;
+    @Mock
+    private SongLikeMapper songLikeMapper;
     @Mock
     private RedisTemplate<String, String> redisTemplate;
     @Mock
@@ -41,7 +44,17 @@ class SongRecommendationServiceTest {
     void coldStartDoesNotReadAnotherUsersBehavior() {
         when(songs.selectList(any())).thenReturn(List.of(song(2, "artist", "rock")));
         assertEquals(List.of(2L), ids(service.daily(null, 5)));
-        verifyNoInteractions(signals, redisTemplate);
+        verifyNoInteractions(songPlayEventMapper, songLikeMapper, redisTemplate);
+    }
+
+    @Test
+    void dailyChecksBothSignalsForTheSameUserBeforeFallingBackToPopular() {
+        when(songs.selectList(any())).thenReturn(List.of(song(2, "artist", "rock")));
+
+        assertEquals(List.of(2L), ids(service.daily(42L, 5)));
+        verify(songPlayEventMapper).selectRecentPlays(42L);
+        verify(songLikeMapper).selectRecentLikes(42L);
+        verifyNoInteractions(redisTemplate);
     }
 
     @Test

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.SongLyricMapper">
+
+    <select id="selectManualLyricExcerpts" resultType="com.example.firstspringboot.dto.LyricExcerptDTO">
+        SELECT song_id AS songId, LEFT(raw_content, 512) AS excerpt
+        FROM song_lyric
+        WHERE source = 'manual' AND song_id IN
+        <foreach collection="songIds" item="songId" open="(" separator="," close=")">
+            #{songId}
+        </foreach>
+    </select>
+</mapper>

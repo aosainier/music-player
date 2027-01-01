@@ -119,4 +119,19 @@
         LEFT JOIN song s ON s.id = plays.song_id
         ORDER BY plays.play_count DESC, plays.song_id ASC
     </select>
+
+    <select id="selectRecentPlays" resultType="com.example.firstspringboot.dto.RecentPlayDTO">
+        SELECT recent.song_id AS songId, COUNT(*) AS plays,
+               TIMESTAMPDIFF(DAY, MAX(recent.created_at), CURRENT_TIMESTAMP) AS daysAgo
+        FROM (
+            SELECT song_id, created_at
+            FROM song_play_event
+            WHERE user_id = #{userId}
+              AND created_at BETWEEN DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) AND CURRENT_TIMESTAMP
+              AND play_duration > 0
+            ORDER BY created_at DESC, id DESC
+            LIMIT 200
+        ) recent
+        GROUP BY recent.song_id
+    </select>
 </mapper>

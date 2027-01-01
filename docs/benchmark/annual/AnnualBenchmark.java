@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
+import org.apache.ibatis.io.Resources;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
@@ -55,10 +56,10 @@ class AnnualBenchmark {
             check(Path.of(jdbc.queryForObject("SELECT @@datadir", String.class)).toRealPath()
                     .equals(Path.of(args[1]).toRealPath()), "Refusing non-fixture database");
             var config = new Configuration(new Environment("test", new SpringManagedTransactionFactory(), source));
-            config.addMapper(AnnualReportMapper.class);
-            String resource = "mapper/AnnualListeningMapper.xml";
-            try (var input = AnnualBenchmark.class.getClassLoader().getResourceAsStream(resource)) {
-                new XMLMapperBuilder(input, config, resource, config.getSqlFragments()).parse();
+            for (String resource : List.of("mapper/AnnualListeningMapper.xml", "mapper/AnnualReportMapper.xml")) {
+                try (var input = Resources.getResourceAsStream(resource)) {
+                    new XMLMapperBuilder(input, config, resource, config.getSqlFragments()).parse();
+                }
             }
             var session = new SqlSessionTemplate(new SqlSessionFactoryBuilder().build(config));
             var daily = session.getMapper(AnnualListeningMapper.class);

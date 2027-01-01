@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.AdminRankRebuildMapper">
+
+    <resultMap id="rankRebuildResult" type="com.example.firstspringboot.dto.RankRebuildResultDTO">
+        <constructor>
+            <arg column="updated_at" javaType="java.lang.Long"/>
+            <arg column="attempted_at" javaType="java.lang.Long"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="find" resultMap="rankRebuildResult">
+        SELECT updated_at, attempted_at, status
+        FROM rank_daily_rebuild
+        WHERE stat_date = #{day}
+    </select>
+
+    <insert id="record">
+        INSERT INTO rank_daily_rebuild (stat_date, updated_at, attempted_at, status)
+        VALUES (#{day}, #{result.updatedAt}, #{result.attemptedAt}, #{result.status})
+        ON DUPLICATE KEY UPDATE
+            updated_at = GREATEST(COALESCE(VALUES(updated_at), 0), COALESCE(updated_at, 0)),
+            status = IF(VALUES(attempted_at) >= attempted_at, VALUES(status), status),
+            attempted_at = GREATEST(VALUES(attempted_at), attempted_at)
+    </insert>
+</mapper>

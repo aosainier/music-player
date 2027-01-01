@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.AnnualReportMapper">
+
+    <sql id="selectReport">
+        SELECT report_json
+        FROM annual_listening_report
+        WHERE user_id = #{userId} AND report_year = #{year} AND report_version = #{version}
+    </sql>
+
+    <select id="find" resultType="string">
+        <include refid="selectReport"/>
+    </select>
+
+    <insert id="ensureRow">
+        INSERT INTO annual_listening_report (user_id, report_year, report_version)
+        VALUES (#{userId}, #{year}, #{version})
+        ON DUPLICATE KEY UPDATE report_version = report_version
+    </insert>
+
+    <select id="lock" resultType="string">
+        <include refid="selectReport"/>
+        FOR UPDATE
+    </select>
+
+    <update id="save">
+        UPDATE annual_listening_report
+        SET report_json = #{json}
+        WHERE user_id = #{userId} AND report_year = #{year} AND report_version = #{version}
+    </update>
+</mapper>

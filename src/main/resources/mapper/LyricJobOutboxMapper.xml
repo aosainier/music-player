@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.firstspringboot.mapper.LyricJobOutboxMapper">
+
+    <select id="due" resultType="com.example.firstspringboot.dto.LyricJobDispatchDTO">
+        SELECT job_id AS jobId, dispatch_after AS dispatchAfter
+        FROM lyric_job_outbox
+        WHERE dispatch_after &lt;= #{now}
+        ORDER BY dispatch_after, job_id LIMIT #{limit}
+    </select>
+
+    <update id="postpone">
+        UPDATE lyric_job_outbox
+        SET dispatch_after = #{next}
+        WHERE job_id = #{id} AND dispatch_after = #{previous}
+    </update>
+</mapper>
