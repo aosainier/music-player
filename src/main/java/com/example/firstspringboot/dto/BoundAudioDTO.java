@@ -10,9 +10,14 @@ import lombok.NoArgsConstructor;
 public class BoundAudioDTO {
 
     private boolean alreadyBound;
+
     private Long existingSongId;
+
     private Long recordId;
+
     private String bucket;
+
     private String tempKey;
+
     private String finalKey;
 }

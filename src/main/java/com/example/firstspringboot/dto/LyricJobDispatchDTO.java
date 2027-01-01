@@ -10,5 +10,6 @@ import lombok.NoArgsConstructor;
 public class LyricJobDispatchDTO {
 
     private long jobId;
+
     private long dispatchAfter;
 }

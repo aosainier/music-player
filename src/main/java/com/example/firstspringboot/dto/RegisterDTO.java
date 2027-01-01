@@ -1,8 +1,9 @@
 package com.example.firstspringboot.dto;
 
-import lombok.Data;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.Data;
+import lombok.ToString;
 
 @Data
 public class RegisterDTO {
@@ -19,7 +20,11 @@ public class RegisterDTO {
      */
     @NotBlank(message = "请输入密码")
     @Size(min = 6, max = 20, message = "密码长度必须为6至20位")
+    @ToString.Exclude
     private String password;
+
     private String captchaId;
+
+    @ToString.Exclude
     private String captchaCode;
 }

@@ -12,7 +12,7 @@ public class ListeningHourDTO {
 
     private long hourStart;
 
-    @Positive
+    @Positive(message = "每小时播放时长必须大于0")
     private int seconds;
 
     private long lastPlayedAt;

@@ -10,5 +10,6 @@ import lombok.NoArgsConstructor;
 public class RankPlayCountDTO {
 
     private Long songId;
+
     private Long playCount;
 }

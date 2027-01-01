@@ -10,6 +10,8 @@ import lombok.NoArgsConstructor;
 public class RankRebuildResultDTO {
 
     private Long updatedAt;
+
     private Long attemptedAt;
+
     private String status;
 }

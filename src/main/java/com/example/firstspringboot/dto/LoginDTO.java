@@ -1,6 +1,7 @@
 package com.example.firstspringboot.dto;
 
 import lombok.Data;
+import lombok.ToString;
 
 @Data
 public class LoginDTO {
@@ -13,7 +14,11 @@ public class LoginDTO {
     /**
      * 密码
      */
+    @ToString.Exclude
     private String password;
+
     private String captchaId;
+
+    @ToString.Exclude
     private String captchaCode;
 }

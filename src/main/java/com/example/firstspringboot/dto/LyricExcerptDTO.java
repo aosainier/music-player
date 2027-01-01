@@ -10,5 +10,6 @@ import lombok.NoArgsConstructor;
 public class LyricExcerptDTO {
 
     private Long songId;
+
     private String excerpt;
 }

@@ -180,7 +180,7 @@ class AdminLyricReviewServiceTest {
     @Test
     void approveRejectsInvalidLrcNonReviewJobOrMissingSong() {
         when(songMapper.selectByIdForUpdate(99L)).thenReturn(null);
-        assertThatThrownBy(() -> service.approve(99L, new AdminLyricApproveDTO(VALID_LRC, 0.0)))
+        assertThatThrownBy(() -> service.approve(99L, new AdminLyricApproveDTO(VALID_LRC, 0.0, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("不存在");
 
@@ -188,14 +188,14 @@ class AdminLyricReviewServiceTest {
         SongLyricJob readyJob = reviewJob(101L, 10L, "ver1", VALID_LRC);
         readyJob.setStatus(LyricConstants.READY);
         when(songLyricJobMapper.findLatestBySongId(10L)).thenReturn(readyJob);
-        assertThatThrownBy(() -> service.approve(10L, new AdminLyricApproveDTO(VALID_LRC, 0.0)))
+        assertThatThrownBy(() -> service.approve(10L, new AdminLyricApproveDTO(VALID_LRC, 0.0, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("复核");
 
         SongLyricJob reviewJob = reviewJob(102L, 10L, "ver1", VALID_LRC);
         when(songLyricJobMapper.findLatestBySongId(10L)).thenReturn(reviewJob);
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> service.approve(10L, new AdminLyricApproveDTO("没有时间戳的歌词", 0.0)))
+                .isThrownBy(() -> service.approve(10L, new AdminLyricApproveDTO("没有时间戳的歌词", 0.0, null, null)))
                 .withMessageContaining("时间戳");
 
         verify(songLyricJobMapper, never()).approveReviewJob(any(), any(), any());

@@ -228,7 +228,7 @@ class SongPlayServiceTest {
         when(songs.update(isNull(), any())).thenReturn(1);
 
         service().report(report(30, 60), USER_ID, CLIENT_IP);
-        service().report(new PlayReportDTO("event-2", SONG_ID, 30, 60), USER_ID, CLIENT_IP);
+        service().report(new PlayReportDTO("event-2", SONG_ID, 30, 60, null), USER_ID, CLIENT_IP);
 
         verify(values, times(2)).setIfAbsent(eq(USER_KEY), anyString(), eq(WINDOW));
         verify(events).insert(any(SongPlayEvent.class));
@@ -333,6 +333,6 @@ class SongPlayServiceTest {
     }
 
     private static PlayReportDTO report(int played, int duration) {
-        return new PlayReportDTO(EVENT_ID, SONG_ID, played, duration);
+        return new PlayReportDTO(EVENT_ID, SONG_ID, played, duration, null);
     }
 }

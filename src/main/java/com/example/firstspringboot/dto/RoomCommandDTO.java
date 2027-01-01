@@ -12,9 +12,13 @@ public class RoomCommandDTO {
 
     /** 操作类型，如 ADD、PLAYBACK、CHAT。 */
     private String type;
+
     private Long songId;
+
     private Boolean playing;
+
     /** 播放位置，单位为秒。 */
     private Double position;
+
     private String text;
 }

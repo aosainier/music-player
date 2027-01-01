@@ -12,12 +12,20 @@ import java.time.Instant;
 public class MigrationMappingEntryDTO {
 
     private String entityType;
+
     private Long entityId;
+
     private String oldRef;
+
     private String newRef;
+
     private String bucket;
+
     private String objectKey;
+
     private long size;
+
     private String sha256;
+
     private Instant migratedAt;
 }

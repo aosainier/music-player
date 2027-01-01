@@ -5,7 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 管理员确认或微调歌词并发布请求；两字段均可选，留空时沿用当前待复核草稿与原偏移量。
+ * 管理员确认或微调歌词并发布请求；歌词与偏移量均可选，留空时沿用当前待复核草稿与原偏移量。
  */
 @Data
 @NoArgsConstructor
@@ -19,7 +19,4 @@ public class AdminLyricApproveDTO {
     private Long jobId;
 
     private String baseRevision;
-    public AdminLyricApproveDTO(String lrcContent, Double lyricOffset) {
-        this(lrcContent, lyricOffset, null, null);
-    }
 }

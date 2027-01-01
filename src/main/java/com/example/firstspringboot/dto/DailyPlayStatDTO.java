@@ -1,9 +1,10 @@
 package com.example.firstspringboot.dto;
 
-import java.time.LocalDate;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.time.LocalDate;
 
 @Data
 @NoArgsConstructor
@@ -11,5 +12,6 @@ import lombok.NoArgsConstructor;
 public class DailyPlayStatDTO {
 
     private LocalDate statDate;
+
     private Long playCount;
 }

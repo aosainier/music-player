@@ -67,7 +67,7 @@ class PlayControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
         verify(playService, org.mockito.Mockito.only())
-                .saveProgress(new PlayReportDTO("evt-1", 17L, 30, 60), 42L);
+                .saveProgress(new PlayReportDTO("evt-1", 17L, 30, 60, null), 42L);
     }
 
     @Test
@@ -83,7 +83,7 @@ class PlayControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        verify(playService).report(new PlayReportDTO("evt-1", 17L, 30, 60), null, "192.0.2.17");
+        verify(playService).report(new PlayReportDTO("evt-1", 17L, 30, 60, null), null, "192.0.2.17");
     }
 
     @Test
@@ -98,7 +98,7 @@ class PlayControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        verify(playService).report(new PlayReportDTO("evt-1", 17L, 30, 60), 42L, null);
+        verify(playService).report(new PlayReportDTO("evt-1", 17L, 30, 60, null), 42L, null);
     }
 
     @ParameterizedTest

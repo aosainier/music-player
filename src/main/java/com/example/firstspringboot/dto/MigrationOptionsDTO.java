@@ -12,6 +12,8 @@ import java.nio.file.Path;
 public class MigrationOptionsDTO {
 
     private Path uploadsRoot;
+
     private int batchSize;
+
     private Path manifestOutputPath;
 }

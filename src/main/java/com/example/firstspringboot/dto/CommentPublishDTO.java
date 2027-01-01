@@ -6,5 +6,6 @@ import lombok.Data;
 @Data
 public class CommentPublishDTO {
     private String content;
+
     private Long parentId;
 }

@@ -94,7 +94,7 @@ class AdminLyricControllerTest {
                 .thenReturn(new PageVO<>(1, 20, 1, List.of(item)));
         when(adminLyricReviewService.approve(10L, null))
                 .thenReturn(new LyricVO(10L, "[00:01.00]草稿歌词", 0.0, LyricConstants.READY));
-        when(adminLyricReviewService.approve(10L, new AdminLyricApproveDTO("[00:01.00]修正歌词", 0.5)))
+        when(adminLyricReviewService.approve(10L, new AdminLyricApproveDTO("[00:01.00]修正歌词", 0.5, null, null)))
                 .thenReturn(new LyricVO(10L, "[00:01.00]修正歌词", 0.5, LyricConstants.READY));
 
         mvc.perform(get("/admin/lyrics/review-queue")
@@ -119,7 +119,7 @@ class AdminLyricControllerTest {
 
         verify(adminLyricReviewService).listReviewQueue(1, 20);
         verify(adminLyricReviewService).approve(10L, null);
-        verify(adminLyricReviewService).approve(10L, new AdminLyricApproveDTO("[00:01.00]修正歌词", 0.5));
+        verify(adminLyricReviewService).approve(10L, new AdminLyricApproveDTO("[00:01.00]修正歌词", 0.5, null, null));
     }
 
     private void authenticateAs(UserRole role) {
