@@ -37,15 +37,12 @@ public class RateLimiter {
      * @param message  超限时的用户提示文案
      */
     public void check(String key, int limit, Duration window, String message) {
-        check(key, limit, window.toMillis(), message);
-    }
-
-    public void check(String key, int limit, long windowMillis, String message) {
+        long windowMillis = window.toMillis();
         if (limit <= 0 || windowMillis <= 0) {
             throw new IllegalArgumentException("限流次数和窗口时间必须大于 0");
         }
         // 使用统一前缀，避免和旧的字符串计数 key 冲突
-        String slidingKey = "sliding:v1:" + key;
+        String slidingKey = RedisKeyConstants.SLIDING_LIMIT + key;
         // 每次请求生成一个独立标识，避免同毫秒请求互相覆盖
         String member = UUID.randomUUID().toString();
 

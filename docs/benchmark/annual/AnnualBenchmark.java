@@ -1,9 +1,9 @@
 import com.example.firstspringboot.exception.UnauthorizedException;
 import com.example.firstspringboot.mapper.AnnualListeningMapper;
 import com.example.firstspringboot.mapper.AnnualReportMapper;
-import com.example.firstspringboot.service.AnnualListeningService;
-import com.example.firstspringboot.service.AnnualReportService;
-import com.example.firstspringboot.vo.AnnualReport;
+import com.example.firstspringboot.service.impl.UserListeningServiceImpl;
+import com.example.firstspringboot.service.UserListeningService;
+import com.example.firstspringboot.vo.AnnualReportSnapshotVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.zaxxer.hikari.HikariConfig;
@@ -31,11 +31,11 @@ class AnnualBenchmark {
         if (!ok) throw new AssertionError(what);
     }
 
-    static AnnualReport query(TransactionTemplate tx, AnnualReportService service, long user, int year) {
+    static AnnualReportSnapshotVO query(TransactionTemplate tx, UserListeningService service, long user, int year) {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(user, null, List.of()));
         try {
-            return tx.execute(s -> service.report(year, false));
+            return tx.execute(s -> service.annualReport(year, false));
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -66,31 +66,31 @@ class AnnualBenchmark {
             tx.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
             var count = new AtomicInteger();
             var json = new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-            var service = new AnnualReportService(new AnnualListeningService((user, start, end) -> {
+            var service = new UserListeningServiceImpl(null, (user, start, end) -> {
                 count.incrementAndGet();
                 return daily.selectDaily(user, start, end);
-            }), session.getMapper(AnnualReportMapper.class), json);
+            }, session.getMapper(AnnualReportMapper.class), json, null);
 
             try {
-                service.report(2024, false);
+                service.annualReport(2024, false);
                 throw new AssertionError("Guest received report");
             } catch (UnauthorizedException expected) {
                 check(count.get() == 0, "Guest ran aggregation");
             }
             for (int i = 0; i < 20; i++) query(tx, service, 100, 2024);
-            var before = query(tx, service, 111, 2024).stats();
-            var after = query(tx, service, 111, 2025).stats();
-            check(before.totalDurationSeconds() == 20 && before.totalPlayCount() == 0, "Prior year");
-            check(after.totalDurationSeconds() == 40 && after.totalPlayCount() == 1, "Next year");
-            check(query(tx, service, 112, 2024).empty(), "New account");
-            check(query(tx, service, 100, 2023).empty(), "Year without records");
+            var before = query(tx, service, 111, 2024).getStats();
+            var after = query(tx, service, 111, 2025).getStats();
+            check(before.getTotalDurationSeconds() == 20 && before.getTotalPlayCount() == 0, "Prior year");
+            check(after.getTotalDurationSeconds() == 40 && after.getTotalPlayCount() == 1, "Next year");
+            check(query(tx, service, 112, 2024).isEmpty(), "New account");
+            check(query(tx, service, 100, 2023).isEmpty(), "Year without records");
             check("OFFLINE".equals(jdbc.queryForObject("SELECT publish_status FROM song WHERE id=1000", String.class)),
                     "Song was not taken offline");
 
             var misses = new ArrayList<Long>();
             var hits = new ArrayList<Long>();
             var all = new ArrayList<Long>();
-            var snapshots = new HashMap<Long, AnnualReport>();
+            var snapshots = new HashMap<Long, AnnualReportSnapshotVO>();
             for (int round = 0; round < 20; round++) {
                 for (long user = 101; user <= 110; user++) {
                     int prior = count.get();
@@ -103,14 +103,14 @@ class AnnualBenchmark {
                         check(report.equals(snapshots.get(user)), "Unexpected cached snapshot");
                     } else {
                         misses.add(elapsed);
-                        check(round == 0 && report.mode() == AnnualReport.Mode.SNAPSHOT, "Unexpected regeneration");
+                        check(round == 0 && report.getMode() == AnnualReportSnapshotVO.Mode.SNAPSHOT, "Unexpected regeneration");
                         snapshots.put(user, report);
-                        var stats = report.stats();
-                        check(stats.listeningDays() == 366 && stats.totalPlayCount() == 4392, "Full year");
-                        check(stats.totalDurationSeconds() == 4392 * 180 && stats.repeatPlayCount() == 4392 - 60,
+                        var stats = report.getStats();
+                        check(stats.getListeningDays() == 366 && stats.getTotalPlayCount() == 4392, "Full year");
+                        check(stats.getTotalDurationSeconds() == 4392 * 180 && stats.getRepeatPlayCount() == 4392 - 60,
                                 "Duration or repeat count");
-                        check(stats.daily().get(LocalDate.of(2024, 2, 29)).seconds() == 2160, "Leap day");
-                        check(stats.topSongs().stream().anyMatch(t -> t.songId() == 1000 && t.playCount() == 74),
+                        check(stats.getDaily().get(LocalDate.of(2024, 2, 29)).getSeconds() == 2160, "Leap day");
+                        check(stats.getTopSongs().stream().anyMatch(t -> t.getSongId() == 1000 && t.getPlayCount() == 74),
                                 "Offline song retained in listening history");
                     }
                 }
@@ -121,7 +121,7 @@ class AnnualBenchmark {
             var result = new LinkedHashMap<String, Object>();
             result.put("java", System.getProperty("java.version"));
             result.put("logicalProcessors", Runtime.getRuntime().availableProcessors());
-            result.put("scope", "AnnualReportService.report + transaction, MyBatis, HikariCP(1), MySQL. Excludes HTTP, AI and UI.");
+            result.put("scope", "UserListeningService.annualReport + transaction, MyBatis, HikariCP(1), MySQL. Excludes HTTP, AI and UI.");
             result.put("dataset", "2024, 11 users x 366 days x 12 plays, 60 songs (1 offline), plus 1 cross-year session and 1 new account");
             result.put("validation", "PASS: guest denied, empty and cross-user isolation, cross-year split, leap day, offline history, repeat count, snapshot round trip");
             result.put("workload", "1 thread, 1 warmup user x 20 calls excluded, 10 measured users x 20 rounds, nearest-rank P95");

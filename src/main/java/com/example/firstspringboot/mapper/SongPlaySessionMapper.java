@@ -1,5 +1,6 @@
 package com.example.firstspringboot.mapper;
 
+import com.example.firstspringboot.dto.SongPlayHourDTO;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -10,8 +11,6 @@ import java.util.List;
 
 @Mapper
 public interface SongPlaySessionMapper {
-    record Hour(LocalDateTime start, Integer seconds, LocalDateTime lastPlayedAt) {}
-
     @Select("""
             SELECT play_duration FROM song_play_session
             WHERE user_id = #{userId} AND event_id = #{eventId} AND song_id = #{songId}
@@ -24,7 +23,7 @@ public interface SongPlaySessionMapper {
             SELECT hour_start AS start, play_duration AS seconds, last_played_at AS lastPlayedAt
             FROM song_play_hour WHERE user_id = #{userId} AND event_id = #{eventId} FOR UPDATE
             """)
-    List<Hour> hours(@Param("userId") Long userId, @Param("eventId") String eventId);
+    List<SongPlayHourDTO> hours(@Param("userId") Long userId, @Param("eventId") String eventId);
 
     @Insert("""
             <script>
@@ -39,7 +38,7 @@ public interface SongPlaySessionMapper {
             </script>
             """)
     int saveHours(@Param("userId") Long userId, @Param("eventId") String eventId,
-                  @Param("songId") Long songId, @Param("hours") List<Hour> hours);
+                  @Param("songId") Long songId, @Param("hours") List<SongPlayHourDTO> hours);
 
     /** 进度是会话累计值。先判断时长是否增长，再覆盖旧值，重试和乱序上报不改变时间。 */
     @Insert("""

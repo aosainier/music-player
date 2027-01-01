@@ -5,12 +5,13 @@ import com.example.firstspringboot.dto.AdminSongAuditDTO;
 import com.example.firstspringboot.dto.AdminSongBanDTO;
 import com.example.firstspringboot.dto.AdminSongUnbanDTO;
 import com.example.firstspringboot.service.AdminSongAuditService;
-import com.example.firstspringboot.vo.AdminBannedSongPageVO;
-import com.example.firstspringboot.vo.AdminPendingSongPageVO;
+import com.example.firstspringboot.vo.AdminBannedSongVO;
+import com.example.firstspringboot.vo.AdminPendingSongVO;
 import com.example.firstspringboot.vo.AdminSongAuditVO;
 import com.example.firstspringboot.vo.AuditLogVO;
+import com.example.firstspringboot.vo.PageVO;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,13 +29,13 @@ import java.util.List;
 @RestController
 @RequestMapping("/admin/songs")
 @PreAuthorize("hasRole('ADMIN')")
-@RequiredArgsConstructor
 public class AdminSongController {
 
-    private final AdminSongAuditService adminSongAuditService;
+    @Resource
+    private AdminSongAuditService adminSongAuditService;
 
     @GetMapping("/pending")
-    public Result<AdminPendingSongPageVO> listPending(
+    public Result<PageVO<AdminPendingSongVO>> listPending(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return Result.success(adminSongAuditService.listPendingSongs(page, pageSize));
@@ -62,7 +63,7 @@ public class AdminSongController {
     }
 
     @GetMapping("/banned")
-    public Result<AdminBannedSongPageVO> listBanned(
+    public Result<PageVO<AdminBannedSongVO>> listBanned(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return Result.success(adminSongAuditService.listBannedSongs(page, pageSize));

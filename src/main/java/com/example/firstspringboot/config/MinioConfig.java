@@ -19,25 +19,25 @@ public class MinioConfig {
 
     @Bean
     @Primary
-    public MinioClient minioClient(MinioProperties props) {
+    public MinioClient minioClient(MinioProperties minioProperties) {
         return MinioClient.builder()
-                .endpoint(props.normalizedEndpoint())
-                .credentials(props.getAccessKey(), props.getSecretKey())
+                .endpoint(minioProperties.normalizedEndpoint())
+                .credentials(minioProperties.getAccessKey(), minioProperties.getSecretKey())
                 .build();
     }
 
     @Bean
     @Qualifier("minioPresignClient")
-    public MinioClient minioPresignClient(MinioProperties props, MinioClient minioClient) {
-        String publicEndpoint = props.resolvePublicEndpoint();
-        if (publicEndpoint.isEmpty() || publicEndpoint.equals(props.normalizedEndpoint())) {
+    public MinioClient minioPresignClient(MinioProperties minioProperties, MinioClient minioClient) {
+        String publicEndpoint = minioProperties.resolvePublicEndpoint();
+        if (publicEndpoint.isEmpty() || publicEndpoint.equals(minioProperties.normalizedEndpoint())) {
             return minioClient;
         }
         // 指定 region 避免签名客户端在生成 URL 时向公网地址发起桶区域探测。
         return MinioClient.builder()
                 .endpoint(publicEndpoint)
                 .region(DEFAULT_REGION)
-                .credentials(props.getAccessKey(), props.getSecretKey())
+                .credentials(minioProperties.getAccessKey(), minioProperties.getSecretKey())
                 .build();
     }
 }

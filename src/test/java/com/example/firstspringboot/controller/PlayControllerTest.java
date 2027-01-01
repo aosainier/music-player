@@ -1,10 +1,10 @@
 package com.example.firstspringboot.controller;
 
-import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.dto.PlayReportDTO;
+import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
-import com.example.firstspringboot.mapper.UserMapper;
+import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.SongPlayService;
 import com.example.firstspringboot.service.SongService;
@@ -19,6 +19,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -45,7 +47,7 @@ class PlayControllerTest {
     @MockitoBean
     private AuthSessionService authSessionService;
     @MockitoBean
-    private UserMapper users;
+    private AccountRoleCache users;
 
     @Test
     void progressRequiresLogin() throws Exception {
@@ -57,7 +59,7 @@ class PlayControllerTest {
     @Test
     void progressUsesAuthenticatedAccountAndDoesNotCallRankingReport() throws Exception {
         when(authSessionService.authenticate("access-token")).thenReturn(42L);
-        when(users.selectActiveRole(42L)).thenReturn(UserRole.USER);
+        when(users.resolve(eq(42L), anyBoolean())).thenReturn(UserRole.USER);
         mvc.perform(post("/play/progress")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
@@ -87,7 +89,7 @@ class PlayControllerTest {
     @Test
     void authenticatedReportsUseTheAccountFromTheAccessToken() throws Exception {
         when(authSessionService.authenticate("access-token")).thenReturn(42L);
-        when(users.selectActiveRole(42L)).thenReturn(UserRole.USER);
+        when(users.resolve(eq(42L), anyBoolean())).thenReturn(UserRole.USER);
 
         mvc.perform(post(REPORT_PATH)
                         .contentType(MediaType.APPLICATION_JSON)

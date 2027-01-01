@@ -1,7 +1,7 @@
 package com.example.firstspringboot.controller;
 
 import com.example.firstspringboot.service.LegacyAudioService;
-import lombok.RequiredArgsConstructor;
+import com.example.firstspringboot.utils.AudioUrlUtil;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaTypeFactory;
@@ -14,18 +14,18 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Optional;
 
 @RestController
-@RequiredArgsConstructor
 public class LegacyAudioController {
 
-    private final LegacyAudioService legacyAudioService;
+    @jakarta.annotation.Resource
+    private LegacyAudioService legacyAudioService;
 
-    @GetMapping(LegacyAudioService.PUBLIC_PREFIX + "/{*objectPath}")
+    @GetMapping(AudioUrlUtil.PUBLIC_PREFIX + "/{*objectPath}")
     public ResponseEntity<Resource> publicAudio(@PathVariable String objectPath) {
         return audioResponse(legacyAudioService.findPublicAudio(objectPath));
     }
 
     @PreAuthorize("hasRole('ADMIN')")
-    @GetMapping(LegacyAudioService.ADMIN_ROUTE)
+    @GetMapping(AudioUrlUtil.ADMIN_ROUTE)
     public ResponseEntity<Resource> previewAudio(@PathVariable Long id) {
         return audioResponse(legacyAudioService.findPreviewAudio(id));
     }

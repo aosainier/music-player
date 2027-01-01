@@ -2,13 +2,13 @@ package com.example.firstspringboot.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.example.firstspringboot.common.AuthThresholds;
+import com.example.firstspringboot.common.AuthConstants;
 import com.example.firstspringboot.common.LoginRedisScripts;
-import com.example.firstspringboot.common.PhoneNumbers;
+import com.example.firstspringboot.utils.PhoneUtil;
 import com.example.firstspringboot.common.RateLimiter;
 import com.example.firstspringboot.common.RedisKeyConstants;
 import com.example.firstspringboot.common.Result;
-import com.example.firstspringboot.common.WebRequestContext;
+import com.example.firstspringboot.utils.WebRequestUtil;
 import com.example.firstspringboot.config.CodeDeliveryProperties;
 import com.example.firstspringboot.entity.User;
 import com.example.firstspringboot.exception.BusinessException;
@@ -46,7 +46,7 @@ import static com.example.firstspringboot.common.LoginRedisScripts.PHONE_BIND_VE
  * <ul>
  *   <li>验证码用 {@link SecureRandom} 生成，避免弱随机可预测；</li>
  *   <li>发码受 IP/手机号双窗口限流，错码计数独立（{@code CODE_FAIL}），
- *       错满 {@link AuthThresholds#CODE_FAIL_INVALIDATE_THRESHOLD} 次作废，
+ *       错满 {@link AuthConstants#CODE_FAIL_INVALIDATE_THRESHOLD} 次作废，
  *       错满 3 次要求图形验证码；</li>
  *   <li>绑定验证码以“验证码+当前密码哈希”作为整体凭据存 Redis，
  *       换密码后旧凭据立即失效；</li>
@@ -72,17 +72,15 @@ public class PhoneAuthServiceImpl implements PhoneAuthService {
     @Resource
     private RateLimiter rateLimiter;
     @Resource
-    private LoginVoBuilder loginVoBuilder;
-    @Resource
     private UserInfoAssembler userInfoAssembler;
     @Resource
     private CodeDeliveryProperties codeDeliveryProperties;
 
     @Override
     public void sendCode(String phone, String captchaId, String captchaCode) {
-        rateLimiter.check(RedisKeyConstants.IP_LIMIT + WebRequestContext.clientIp(), 20, Duration.ofSeconds(60),
+        rateLimiter.check(RedisKeyConstants.IP_LIMIT + WebRequestUtil.clientIp(), 20, Duration.ofSeconds(60),
                 "请求过于频繁，请稍后再试");
-        if (!PhoneNumbers.isValid(phone)) {
+        if (!PhoneUtil.isValid(phone)) {
             throw new IllegalArgumentException("请输入正确的手机号");
         }
         captchaService.verify(captchaId, captchaCode);
@@ -101,9 +99,9 @@ public class PhoneAuthServiceImpl implements PhoneAuthService {
 
     @Override
     public LoginVO phoneLogin(String phone, String code, String captchaId, String captchaCode) {
-        rateLimiter.check(RedisKeyConstants.IP_LIMIT + WebRequestContext.clientIp(), 20, Duration.ofSeconds(60),
+        rateLimiter.check(RedisKeyConstants.IP_LIMIT + WebRequestUtil.clientIp(), 20, Duration.ofSeconds(60),
                 "请求过于频繁，请稍后再试");
-        if (!PhoneNumbers.isValid(phone)) {
+        if (!PhoneUtil.isValid(phone)) {
             throw new IllegalArgumentException("请输入正确的手机号");
         }
         if (code == null || !code.matches("^\\d{6}$")) {
@@ -112,11 +110,11 @@ public class PhoneAuthServiceImpl implements PhoneAuthService {
 
         String failKey = RedisKeyConstants.CODE_FAIL + phone;
         String fails = redisTemplate.opsForValue().get(failKey);
-        if (fails != null && Integer.parseInt(fails) >= AuthThresholds.CODE_FAIL_INVALIDATE_THRESHOLD) {
+        if (fails != null && Integer.parseInt(fails) >= AuthConstants.CODE_FAIL_INVALIDATE_THRESHOLD) {
             throw new BusinessException(Result.CODE_SMS_INVALID, "验证码错误次数过多已失效，请重新获取");
         }
 
-        if (fails != null && Integer.parseInt(fails) >= AuthThresholds.CAPTCHA_REQUIRED_THRESHOLD) {
+        if (fails != null && Integer.parseInt(fails) >= AuthConstants.CAPTCHA_REQUIRED_THRESHOLD) {
             captchaService.verify(captchaId, captchaCode);
         }
         String key = RedisKeyConstants.LOGIN_CODE + phone;
@@ -134,11 +132,11 @@ public class PhoneAuthServiceImpl implements PhoneAuthService {
             if (count == null) {
                 throw new IllegalStateException("验证码错误计数执行异常");
             }
-            if (count >= AuthThresholds.CAPTCHA_REQUIRED_THRESHOLD
-                    && count < AuthThresholds.CODE_FAIL_INVALIDATE_THRESHOLD) {
+            if (count >= AuthConstants.CAPTCHA_REQUIRED_THRESHOLD
+                    && count < AuthConstants.CODE_FAIL_INVALIDATE_THRESHOLD) {
                 throw new CaptchaRequiredException("短信验证码错误，请完成图形验证码后重试");
             }
-            long remain = AuthThresholds.CODE_FAIL_INVALIDATE_THRESHOLD - count;
+            long remain = AuthConstants.CODE_FAIL_INVALIDATE_THRESHOLD - count;
             throw new BusinessException(Result.CODE_SMS_INVALID, remain > 0
                     ? "验证码错误，还可尝试 " + remain + " 次"
                     : "验证码错误次数过多已失效，请重新获取");
@@ -166,7 +164,7 @@ public class PhoneAuthServiceImpl implements PhoneAuthService {
             }
         }
         redisTemplate.delete(RedisKeyConstants.LOGIN_FAIL + user.getUsername());
-        return loginVoBuilder.build(user);
+        return userInfoAssembler.buildLogin(user);
     }
 
 
@@ -224,12 +222,12 @@ public class PhoneAuthServiceImpl implements PhoneAuthService {
         } catch (DuplicateKeyException e) {
             throw new BusinessException("该手机号已绑定其他账号");
         }
-        return userInfoAssembler.from(currentUser());
+        return userInfoAssembler.buildUserInfo(currentUser());
     }
 
     private void validatePhoneBinding(User user, String phone) {
         if (StringUtils.hasText(user.getPhone())) throw new BusinessException("当前账号已绑定手机号");
-        if (!PhoneNumbers.isValid(phone)) {
+        if (!PhoneUtil.isValid(phone)) {
             throw new IllegalArgumentException("请输入正确的手机号");
         }
     }

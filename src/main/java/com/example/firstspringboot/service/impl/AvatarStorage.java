@@ -5,8 +5,11 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.firstspringboot.entity.User;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.mapper.UserMapper;
+import com.example.firstspringboot.utils.StorageFileValidator;
+import jakarta.annotation.Resource;
+import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
@@ -31,62 +34,19 @@ import java.util.regex.Pattern;
 
 @Slf4j
 @Component
+@NoArgsConstructor
+@AllArgsConstructor
 class AvatarStorage {
     private static final String URL_PREFIX = "/uploads/avatar/";
     private static final Pattern MANAGED_NAME = Pattern.compile(
             "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.[a-z0-9]{1,12}", Pattern.CASE_INSENSITIVE);
     private static final Duration CLEANUP_GRACE = Duration.ofHours(24);
 
-    private final UserMapper userMapper;
-    private final Path directory;
+    @Resource
+    private UserMapper userMapper;
+
+    private Path directory = Path.of("uploads", "avatar");
     private final Map<Path, Instant> unreferencedSince = new HashMap<>();
-
-    @Autowired
-    AvatarStorage(UserMapper userMapper) {
-        this(userMapper, Path.of("uploads", "avatar"));
-    }
-
-    AvatarStorage(UserMapper userMapper, Path directory) {
-        this.userMapper = userMapper;
-        this.directory = directory;
-    }
-
-    /** JPEG 文件头：FF D8 FF */
-    private static final byte[] JPEG_MAGIC = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
-    /** PNG 文件头：89 50 4E 47 0D 0A 1A 0A */
-    private static final byte[] PNG_MAGIC = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-
-    /**
-     * 按文件魔数识别图片类型，扩展名以识别结果为准，不采信客户端文件名。
-     * 仅放行 JPEG/PNG/WebP，杜绝 SVG/HTML 等可执行内容伪装图片后
-     * 经 /uploads 静态直出形成存储型 XSS。
-     */
-    static String imageExtension(byte[] contents) {
-        if (startsWith(contents, JPEG_MAGIC)) {
-            return "jpg";
-        }
-        if (startsWith(contents, PNG_MAGIC)) {
-            return "png";
-        }
-        if (contents.length >= 12 && contents[0] == 'R' && contents[1] == 'I' && contents[2] == 'F'
-                && contents[3] == 'F' && contents[8] == 'W' && contents[9] == 'E'
-                && contents[10] == 'B' && contents[11] == 'P') {
-            return "webp";
-        }
-        throw new IllegalArgumentException("头像仅支持 JPG、PNG 或 WebP 图片");
-    }
-
-    private static boolean startsWith(byte[] data, byte[] prefix) {
-        if (data.length < prefix.length) {
-            return false;
-        }
-        for (int i = 0; i < prefix.length; i++) {
-            if (data[i] != prefix[i]) {
-                return false;
-            }
-        }
-        return true;
-    }
 
     synchronized String save(User user, MultipartFile file) throws IOException {
         byte[] contents = file.getBytes();
@@ -100,7 +60,7 @@ class AvatarStorage {
         }
 
         Files.createDirectories(directory);
-        String extension = imageExtension(contents);
+        String extension = StorageFileValidator.imageExtension(contents);
         String fileName = UUID.randomUUID() + "." + extension;
         Files.write(directory.resolve(fileName), contents, StandardOpenOption.CREATE_NEW);
         String avatarUrl = URL_PREFIX + fileName;

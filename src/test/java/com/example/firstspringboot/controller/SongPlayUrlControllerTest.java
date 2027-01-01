@@ -2,7 +2,7 @@ package com.example.firstspringboot.controller;
 
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
-import com.example.firstspringboot.mapper.UserMapper;
+import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.SongService;
 import com.example.firstspringboot.vo.SongPlayUrlVO;
@@ -15,6 +15,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,7 +33,7 @@ class SongPlayUrlControllerTest {
     @MockitoBean
     private AuthSessionService sessions;
     @MockitoBean
-    private UserMapper users;
+    private AccountRoleCache users;
     @MockitoBean
     private SongService songService;
 

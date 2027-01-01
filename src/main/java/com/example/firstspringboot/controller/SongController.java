@@ -13,13 +13,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
 import java.io.IOException;
 import java.util.List;
 
@@ -27,6 +27,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/songs")
 public class SongController {
+
     @Resource
     private SongService songService;
 
@@ -51,12 +52,6 @@ public class SongController {
         return Result.success(songService.getPlayUrl(id));
     }
 
-    /** 兼容只上报播放开始的旧客户端。有效播放统一由 PlayController 接收。 */
-    @PostMapping("/{id}/play")
-    public Result<Void> legacyPlay(@PathVariable("id") Long id) {
-        return Result.success();
-    }
-
     /** 喜欢状态与总数（匿名可读，未登录 liked=false） */
     @GetMapping("/{id}/like")
     public Result<SongLikeVO> like(@PathVariable("id") Long id) {
@@ -74,11 +69,6 @@ public class SongController {
     @GetMapping("/likes")
     public Result<List<SongVO>> likes() {
         return Result.success(songService.myLikes());
-    }
-
-    @GetMapping("/ranking")
-    public Result<List<SongVO>> ranking() {
-        return Result.success(songService.ranking());
     }
 
     /** 只负责将封面结果转换成 302、图片或 404 HTTP 响应。 */

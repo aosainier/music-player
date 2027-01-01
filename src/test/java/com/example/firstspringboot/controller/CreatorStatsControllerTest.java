@@ -3,9 +3,9 @@ package com.example.firstspringboot.controller;
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
-import com.example.firstspringboot.mapper.UserMapper;
+import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuthSessionService;
-import com.example.firstspringboot.service.CreatorStatsService;
+import com.example.firstspringboot.service.CreatorSongService;
 import com.example.firstspringboot.vo.CreatorStatsOverviewVO;
 import com.example.firstspringboot.vo.SongDailyTrendPointVO;
 import com.example.firstspringboot.vo.SongPlayTrendVO;
@@ -23,6 +23,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDate;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -30,7 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(CreatorStatsController.class)
+@WebMvcTest(CreatorSongController.class)
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class CreatorStatsControllerTest {
 
@@ -43,10 +45,9 @@ class CreatorStatsControllerTest {
     @MockitoBean
     private AuthSessionService sessions;
     @MockitoBean
-    private UserMapper users;
+    private AccountRoleCache users;
     @MockitoBean
-    private CreatorStatsService creatorStatsService;
-
+    private CreatorSongService creatorSongService;
     @Test
     void unauthenticatedRequestsGetJsonForbidden() throws Exception {
         mvc.perform(get("/creator/stats/overview"))
@@ -59,7 +60,7 @@ class CreatorStatsControllerTest {
                 .andExpect(jsonPath("$.code").value(403))
                 .andExpect(jsonPath("$.success").value(false));
 
-        verifyNoInteractions(sessions, users, creatorStatsService);
+        verifyNoInteractions(sessions, users, creatorSongService);
     }
 
     @Test
@@ -78,21 +79,21 @@ class CreatorStatsControllerTest {
                 .andExpect(jsonPath("$.code").value(403))
                 .andExpect(jsonPath("$.success").value(false));
 
-        verifyNoInteractions(creatorStatsService);
+        verifyNoInteractions(creatorSongService);
     }
 
     @ParameterizedTest
     @EnumSource(value = UserRole.class, names = {"CREATOR", "ADMIN"})
     void creatorAndAdminCanQueryOverviewAndTrends(UserRole role) throws Exception {
         authenticateAs(role);
-        when(creatorStatsService.overview())
+        when(creatorSongService.overview())
                 .thenReturn(new CreatorStatsOverviewVO(3L, 1280L, 64L, 95L));
-        when(creatorStatsService.songTrend(7L, 7))
+        when(creatorSongService.songTrend(7L, 7))
                 .thenReturn(new SongPlayTrendVO(7L, "夜航船", 7, 18L, List.of(
                         new SongDailyTrendPointVO(LocalDate.of(2026, 12, 13), 0L),
                         new SongDailyTrendPointVO(LocalDate.of(2026, 12, 14), 12L)
                 )));
-        when(creatorStatsService.songTrend(7L, 30))
+        when(creatorSongService.songTrend(7L, 30))
                 .thenReturn(new SongPlayTrendVO(7L, "夜航船", 30, 18L, List.of(
                         new SongDailyTrendPointVO(LocalDate.of(2026, 11, 20), 4L)
                 )));
@@ -126,15 +127,15 @@ class CreatorStatsControllerTest {
                 .andExpect(jsonPath("$.data.trend[0].date").value("2026-11-20"))
                 .andExpect(jsonPath("$.data.trend[0].playCount").value(4));
 
-        verify(creatorStatsService).overview();
-        verify(creatorStatsService).songTrend(7L, 7);
-        verify(creatorStatsService).songTrend(7L, 30);
+        verify(creatorSongService).overview();
+        verify(creatorSongService).songTrend(7L, 7);
+        verify(creatorSongService).songTrend(7L, 30);
     }
 
     @Test
     void nonOwnerTrendRequestReturnsJsonForbidden() throws Exception {
         authenticateAs(UserRole.CREATOR);
-        when(creatorStatsService.songTrend(9L, 7))
+        when(creatorSongService.songTrend(9L, 7))
                 .thenThrow(new AccessDeniedException("无权查看他人的作品数据"));
 
         mvc.perform(get("/creator/stats/song/9/trend")
@@ -147,7 +148,7 @@ class CreatorStatsControllerTest {
     @Test
     void invalidDaysReturnsBadRequest() throws Exception {
         authenticateAs(UserRole.CREATOR);
-        when(creatorStatsService.songTrend(7L, 15))
+        when(creatorSongService.songTrend(7L, 15))
                 .thenThrow(new IllegalArgumentException("统计天数仅支持 7 或 30"));
 
         mvc.perform(get("/creator/stats/song/7/trend?days=15")
@@ -165,6 +166,6 @@ class CreatorStatsControllerTest {
 
     private void authenticateAs(UserRole role) {
         when(sessions.authenticate(TOKEN)).thenReturn(ACCOUNT_ID);
-        when(users.selectActiveRole(ACCOUNT_ID)).thenReturn(role);
+        when(users.resolve(eq(ACCOUNT_ID), anyBoolean())).thenReturn(role);
     }
 }

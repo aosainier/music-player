@@ -81,7 +81,7 @@ class SongServicePublicFilterTest {
 
         org.mockito.Mockito.reset(songMapper);
         when(songMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
-        service.ranking();
+        new SongRankServiceImpl(null, songMapper).ranking();
         verify(songMapper).selectList(queryCaptor.capture());
         assertPublicFilter(queryCaptor.getValue());
     }

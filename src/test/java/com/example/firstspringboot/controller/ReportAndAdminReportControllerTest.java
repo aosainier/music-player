@@ -1,5 +1,6 @@
 package com.example.firstspringboot.controller;
 
+import com.example.firstspringboot.vo.PageVO;
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.dto.AdminReportHandleDTO;
 import com.example.firstspringboot.dto.ContentReportCreateDTO;
@@ -9,13 +10,11 @@ import com.example.firstspringboot.enums.SongModerationStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
 import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
-import com.example.firstspringboot.mapper.UserMapper;
+import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.ContentReportService;
-import com.example.firstspringboot.vo.AdminReportPageVO;
 import com.example.firstspringboot.vo.AdminReportVO;
 import com.example.firstspringboot.vo.ContentReportVO;
-import com.example.firstspringboot.vo.MyReportPageVO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -29,6 +28,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -50,7 +51,7 @@ class ReportAndAdminReportControllerTest {
     @MockitoBean
     private AuthSessionService sessions;
     @MockitoBean
-    private UserMapper users;
+    private AccountRoleCache users;
     @MockitoBean
     private ContentReportService contentReportService;
 
@@ -118,7 +119,7 @@ class ReportAndAdminReportControllerTest {
     void signedInUserCanListOwnReportsAndGuestCannotReadThem() throws Exception {
         mvc.perform(get("/report/mine")).andExpect(status().isForbidden());
         authenticateAs(UserRole.USER);
-        when(contentReportService.listMyReports(2, 10)).thenReturn(new MyReportPageVO(2, 10, 3, List.of()));
+        when(contentReportService.listMyReports(2, 10)).thenReturn(new PageVO<>(2, 10, 3, List.of()));
         mvc.perform(get("/report/mine").param("page", "2").param("pageSize", "10")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN))
                 .andExpect(status().isOk())
@@ -136,7 +137,7 @@ class ReportAndAdminReportControllerTest {
                 "侵权", ContentReportStatus.RESOLVED,
                 ACCOUNT_ID, "admin", "Admin", "下架处理", null, null, "原始证据");
         when(contentReportService.listReports(ContentReportStatus.PENDING, ContentReportTargetType.SONG, 1, 20))
-                .thenReturn(new AdminReportPageVO(1, 20, 1, List.of(vo)));
+                .thenReturn(new PageVO<>(1, 20, 1, List.of(vo)));
         when(contentReportService.handleReport(1L, new AdminReportHandleDTO(ContentReportStatus.RESOLVED, "下架处理", true)))
                 .thenReturn(vo);
 
@@ -175,6 +176,6 @@ class ReportAndAdminReportControllerTest {
 
     private void authenticateAs(UserRole role) {
         when(sessions.authenticate(TOKEN)).thenReturn(ACCOUNT_ID);
-        when(users.selectActiveRole(ACCOUNT_ID)).thenReturn(role);
+        when(users.resolve(eq(ACCOUNT_ID), anyBoolean())).thenReturn(role);
     }
 }

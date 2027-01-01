@@ -1,5 +1,6 @@
 package com.example.firstspringboot.mapper;
 
+import com.example.firstspringboot.dto.LyricExcerptDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -17,7 +18,5 @@ public interface ThemeSongMapper {
             <foreach collection="songIds" item="songId" open="(" separator="," close=")">#{songId}</foreach>
             </script>
             """)
-    List<LyricExcerpt> manualLyricExcerpts(@Param("songIds") Collection<Long> songIds);
-
-    record LyricExcerpt(Long songId, String excerpt) {}
+    List<LyricExcerptDTO> manualLyricExcerpts(@Param("songIds") Collection<Long> songIds);
 }

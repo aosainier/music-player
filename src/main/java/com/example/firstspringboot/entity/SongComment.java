@@ -13,6 +13,8 @@ import java.time.LocalDateTime;
 @TableName("song_comment")
 public class SongComment {
 
+    public static final String DELETED_CONTENT = "[该评论已删除]";
+
     /**
      * 评论ID
      */

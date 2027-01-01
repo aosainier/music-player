@@ -5,10 +5,10 @@ import com.example.firstspringboot.dto.AdminReportHandleDTO;
 import com.example.firstspringboot.enums.ContentReportStatus;
 import com.example.firstspringboot.enums.ContentReportTargetType;
 import com.example.firstspringboot.service.ContentReportService;
-import com.example.firstspringboot.vo.AdminReportPageVO;
 import com.example.firstspringboot.vo.AdminReportVO;
+import com.example.firstspringboot.vo.PageVO;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,13 +24,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/admin/reports")
 @PreAuthorize("hasRole('ADMIN')")
-@RequiredArgsConstructor
 public class AdminReportController {
 
-    private final ContentReportService contentReportService;
+    @Resource
+    private ContentReportService contentReportService;
 
     @GetMapping
-    public Result<AdminReportPageVO> list(
+    public Result<PageVO<AdminReportVO>> list(
             @RequestParam(required = false) ContentReportStatus status,
             @RequestParam(required = false) ContentReportTargetType targetType,
             @RequestParam(defaultValue = "1") int page,

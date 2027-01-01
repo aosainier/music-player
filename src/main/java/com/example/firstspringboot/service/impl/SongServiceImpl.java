@@ -1,24 +1,22 @@
 package com.example.firstspringboot.service.impl;
 
-import com.example.firstspringboot.exception.BusinessException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.example.firstspringboot.exception.UnauthorizedException;
-import com.example.firstspringboot.security.LoginUserContext;
-import com.example.firstspringboot.service.SongService;
-import com.example.firstspringboot.vo.SongCoverVO;
-import org.springframework.stereotype.Service;
-import com.example.firstspringboot.common.SongVisibility;
 import com.example.firstspringboot.config.LyricProperties;
 import com.example.firstspringboot.config.MinioProperties;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.entity.SongLike;
-import com.example.firstspringboot.enums.SongAuditStatus;
-import com.example.firstspringboot.enums.SongPublishStatus;
+import com.example.firstspringboot.exception.BusinessException;
+import com.example.firstspringboot.exception.UnauthorizedException;
 import com.example.firstspringboot.mapper.SongLikeMapper;
 import com.example.firstspringboot.mapper.SongMapper;
+import com.example.firstspringboot.security.LoginUserContext;
+import com.example.firstspringboot.service.SongService;
 import com.example.firstspringboot.service.StorageService;
 import com.example.firstspringboot.utils.Id3LyricParser;
+import com.example.firstspringboot.utils.SongVisibilityUtil;
+import com.example.firstspringboot.utils.StorageFileValidator;
+import com.example.firstspringboot.vo.SongCoverVO;
 import com.example.firstspringboot.vo.SongLikeVO;
 import com.example.firstspringboot.vo.SongPlayUrlVO;
 import com.example.firstspringboot.vo.SongVO;
@@ -28,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
@@ -38,7 +37,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -58,7 +56,7 @@ public class SongServiceImpl implements SongService {
     private SongLikeMapper songLikeMapper;
 
     @Resource
-    private LyricProperties props;
+    private LyricProperties lyricProperties;
 
     @Autowired(required = false)
     private ObjectProvider<StorageService> storageServiceProvider;
@@ -74,7 +72,7 @@ public class SongServiceImpl implements SongService {
     @Override
     public List<SongVO> list() {
         List<Song> songs = songMapper.selectList(
-                publicSongsQuery().orderByDesc(Song::getId)
+                SongVisibilityUtil.publicQuery().orderByDesc(Song::getId)
         );
         return songs.stream().map(SongVO::from).toList();
     }
@@ -87,7 +85,7 @@ public class SongServiceImpl implements SongService {
         if (term.length() > 100) throw new IllegalArgumentException("搜索内容最多100字");
         // 转义 LIKE 通配符，让 %/_ 按字面匹配（MySQL 默认以反斜杠为转义符）
         String literal = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return songMapper.selectList(publicSongsQuery()
+        return songMapper.selectList(SongVisibilityUtil.publicQuery()
                 .and(query -> query.like(Song::getName, literal).or().like(Song::getArtist, literal))
                 .orderByDesc(Song::getId).last("LIMIT 100"))
                 .stream().map(SongVO::from).toList();
@@ -97,7 +95,7 @@ public class SongServiceImpl implements SongService {
     @Override
     public SongVO detail(Long id) {
         Song song = songMapper.selectById(id);
-        if (song == null || (!isPubliclyVisible(song) && !canViewUnpublished(song))) {
+        if (song == null || (!SongVisibilityUtil.isPubliclyVisible(song) && !canViewUnpublished(song))) {
             throw new BusinessException("歌曲不存在");
         }
         return SongVO.from(song);
@@ -110,7 +108,7 @@ public class SongServiceImpl implements SongService {
             throw new IllegalArgumentException("歌曲ID必须大于0");
         }
         Song song = songMapper.selectById(id);
-        if (song == null || !isPubliclyVisible(song)) {
+        if (song == null || !SongVisibilityUtil.isPubliclyVisible(song)) {
             throw new BusinessException("歌曲不存在或暂不可播放");
         }
         if (song.getUrl() == null || song.getUrl().isBlank()) {
@@ -118,8 +116,8 @@ public class SongServiceImpl implements SongService {
         }
 
         String rawUrl = song.getUrl().trim();
-        if (rawUrl.startsWith(LyricAudioServiceImpl.MINIO_PREFIX)) {
-            String rest = rawUrl.substring(LyricAudioServiceImpl.MINIO_PREFIX.length());
+        if (rawUrl.startsWith(StorageFileValidator.MINIO_PREFIX)) {
+            String rest = rawUrl.substring(StorageFileValidator.MINIO_PREFIX.length());
             int slash = rest.indexOf('/');
             if (slash <= 0 || slash == rest.length() - 1) {
                 throw new BusinessException("歌曲音频地址无效");
@@ -142,26 +140,6 @@ public class SongServiceImpl implements SongService {
         }
 
         return new SongPlayUrlVO(song.getId(), rawUrl, null, null, false);
-    }
-
-    /** 播放次数排行榜前 20（仅公开歌曲，playCount 倒序，并列按 id 倒序稳定） */
-    @Override
-    public List<SongVO> ranking() {
-        List<Song> songs = songMapper.selectList(
-                publicSongsQuery()
-                        .orderByDesc(Song::getPlayCount)
-                        .orderByDesc(Song::getId)
-                        .last("LIMIT 20")
-        );
-        return songs.stream().map(SongVO::from).toList();
-    }
-
-    private LambdaQueryWrapper<Song> publicSongsQuery() {
-        return SongVisibility.publicQuery();
-    }
-
-    private boolean isPubliclyVisible(Song song) {
-        return SongVisibility.isPubliclyVisible(song);
     }
 
     private boolean canViewUnpublished(Song song) {
@@ -255,7 +233,7 @@ public class SongServiceImpl implements SongService {
         List<Long> ids = likes.stream().map(SongLike::getSongId).toList();
         Map<Long, Song> songs = songMapper.selectBatchIds(ids).stream()
                 .collect(Collectors.toMap(Song::getId, Function.identity()));
-        return ids.stream().map(songs::get).filter(SongVisibility::isPubliclyVisible).map(SongVO::from).toList();
+        return ids.stream().map(songs::get).filter(SongVisibilityUtil::isPubliclyVisible).map(SongVO::from).toList();
     }
 
     /**
@@ -303,7 +281,7 @@ public class SongServiceImpl implements SongService {
         if (song.getUrl() == null || song.getUrl().isBlank()) {
             return null;
         }
-        File f = new File(props.getMusicDir(), song.getUrl().replaceAll("^.*[/\\\\]", ""));
+        File f = new File(lyricProperties.getMusicDir(), song.getUrl().replaceAll("^.*[/\\\\]", ""));
         return f.exists() ? f : null;
     }
 

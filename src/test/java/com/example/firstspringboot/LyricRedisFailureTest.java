@@ -1,9 +1,10 @@
 package com.example.firstspringboot;
 
+import com.example.firstspringboot.dto.AudioVersionDTO;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.example.firstspringboot.common.LyricSourceRank;
+import com.example.firstspringboot.common.LyricConstants;
 import com.example.firstspringboot.config.LyricProperties;
 import com.example.firstspringboot.entity.SongLyric;
 import com.example.firstspringboot.mapper.SongLyricMapper;
@@ -65,18 +66,18 @@ class LyricRedisFailureTest {
     @BeforeEach
     void setup() {
         ReflectionTestUtils.setField(cache, "redisTemplate", redis);
-        ReflectionTestUtils.setField(cache, "props", new LyricProperties());
+        ReflectionTestUtils.setField(cache, "lyricProperties", new LyricProperties());
         ReflectionTestUtils.setField(service, "lyricCacheService", cache);
         ReflectionTestUtils.setField(service, "songLyricMapper", mapper);
         ReflectionTestUtils.setField(service, "lyricAudioService", audioService);
-        ReflectionTestUtils.setField(service, "generationService", generation);
+        ReflectionTestUtils.setField(service, "lyricGenerationService", generation);
         ReflectionTestUtils.setField(service, "objectMapper", json);
-        ReflectionTestUtils.setField(generation, "jobMapper", jobMapper);
+        ReflectionTestUtils.setField(generation, "songLyricJobMapper", jobMapper);
         ReflectionTestUtils.setField(generation, "songLyricMapper", mapper);
         ReflectionTestUtils.setField(generation, "lyricAudioService", audioService);
-        ReflectionTestUtils.setField(generation, "props", new LyricProperties());
-        when(audioService.resolve(1L)).thenReturn(new LyricAudioService.AudioVersion(Path.of("song.mp3"), "version"));
-        ReflectionTestUtils.setField(service, "props", new LyricProperties());
+        ReflectionTestUtils.setField(generation, "lyricProperties", new LyricProperties());
+        when(audioService.resolve(1L)).thenReturn(new AudioVersionDTO(Path.of("song.mp3"), "version"));
+        ReflectionTestUtils.setField(service, "lyricProperties", new LyricProperties());
         when(redis.opsForValue()).thenReturn(values);
     }
 
@@ -137,7 +138,7 @@ class LyricRedisFailureTest {
 
     @Test
     void displaysSuppliedSidecarWithoutStartingRecognition() {
-        var audio = new LyricAudioService.AudioVersion(Path.of("song.mp3"), "version");
+        var audio = new AudioVersionDTO(Path.of("song.mp3"), "version");
         when(audioService.readSidecarLrc(audio)).thenReturn(Optional.of(LRC));
 
         LyricVO result = service.getLyricBySongId(1L);
@@ -170,7 +171,7 @@ class LyricRedisFailureTest {
 
     @Test
     void manualConflictStillAllowsValidatedSidecar() {
-        var audio = new LyricAudioService.AudioVersion(Path.of("song.mp3"), "version");
+        var audio = new AudioVersionDTO(Path.of("song.mp3"), "version");
         when(mapper.selectById(1L)).thenReturn(lyric("[00:01.00]另一句"));
         when(audioService.readSidecarLrc(audio)).thenReturn(Optional.of(LRC));
 
@@ -276,7 +277,7 @@ class LyricRedisFailureTest {
         result.setSongId(1L);
         result.setLrcContent(text);
         result.setRawContent("第一句\r\n第二句");
-        result.setSource(LyricSourceRank.MANUAL);
+        result.setSource(LyricConstants.MANUAL);
         result.setLyricOffset(1.5);
         return result;
     }

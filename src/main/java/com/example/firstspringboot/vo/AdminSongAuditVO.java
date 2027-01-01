@@ -6,22 +6,29 @@ import com.example.firstspringboot.enums.SongModerationStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
 
 import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 /**
  * 管理员审核歌曲后的状态返回视图。
  */
-public record AdminSongAuditVO(
-        Long id,
-        String name,
-        SongAuditStatus auditStatus,
-        SongPublishStatus publishStatus,
-        SongModerationStatus moderationStatus,
-        String auditRemark,
-        String banReason,
-        LocalDateTime bannedAt,
-        Long bannedBy,
-        LocalDateTime updateTime
-) {
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class AdminSongAuditVO {
+
+    private Long id;
+    private String name;
+    private SongAuditStatus auditStatus;
+    private SongPublishStatus publishStatus;
+    private SongModerationStatus moderationStatus;
+    private String auditRemark;
+    private String banReason;
+    private LocalDateTime bannedAt;
+    private Long bannedBy;
+    private LocalDateTime updateTime;
+
     public static AdminSongAuditVO from(Song song) {
         return new AdminSongAuditVO(
                 song.getId(),

@@ -4,9 +4,10 @@ import com.example.firstspringboot.common.Result;
 import com.example.firstspringboot.dto.CreatorReviewDTO;
 import com.example.firstspringboot.enums.CreatorApplicationStatus;
 import com.example.firstspringboot.service.CreatorApplicationService;
-import com.example.firstspringboot.vo.AdminCreatorApplicationPageVO;
+import com.example.firstspringboot.vo.AdminCreatorApplicationVO;
+import com.example.firstspringboot.vo.PageVO;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,23 +19,23 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/admin/creator")
 @PreAuthorize("hasRole('ADMIN')")
-@RequiredArgsConstructor
 public class AdminCreatorController {
-    private final CreatorApplicationService applicationService;
+    @Resource
+    private CreatorApplicationService creatorApplicationService;
 
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/applications")
-    public Result<AdminCreatorApplicationPageVO> listApplications(
+    public Result<PageVO<AdminCreatorApplicationVO>> listApplications(
             @RequestParam(required = false) CreatorApplicationStatus status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
-        return Result.success(applicationService.listApplications(status, page, pageSize));
+        return Result.success(creatorApplicationService.listApplications(status, page, pageSize));
     }
 
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/review")
     public Result<Void> review(@Valid @RequestBody CreatorReviewDTO request) {
-        applicationService.review(request);
+        creatorApplicationService.review(request);
         return Result.success();
     }
 }

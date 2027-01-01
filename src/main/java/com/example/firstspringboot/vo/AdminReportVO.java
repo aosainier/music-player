@@ -6,28 +6,34 @@ import com.example.firstspringboot.enums.SongModerationStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
 
 import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 /**
  * 管理员端举报记录详情视图。
  */
-public record AdminReportVO(
-        Long id,
-        Long reporterId,
-        String reporterUsername,
-        String reporterNickname,
-        ContentReportTargetType targetType,
-        Long targetId,
-        String targetSummary,
-        SongPublishStatus targetSongPublishStatus,
-        SongModerationStatus targetSongModerationStatus,
-        String reason,
-        ContentReportStatus status,
-        Long handlerId,
-        String handlerUsername,
-        String handlerNickname,
-        String handleRemark,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt,
-        String evidence
-) {
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class AdminReportVO {
+
+    private Long id;
+    private Long reporterId;
+    private String reporterUsername;
+    private String reporterNickname;
+    private ContentReportTargetType targetType;
+    private Long targetId;
+    private String targetSummary;
+    private SongPublishStatus targetSongPublishStatus;
+    private SongModerationStatus targetSongModerationStatus;
+    private String reason;
+    private ContentReportStatus status;
+    private Long handlerId;
+    private String handlerUsername;
+    private String handlerNickname;
+    private String handleRemark;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+    private String evidence;
 }

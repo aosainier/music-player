@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.firstspringboot.mapper.SongPlayDailyStatsMapper">
-    <resultMap id="rankPlayCount" type="com.example.firstspringboot.mapper.RankPlayCount">
+    <resultMap id="rankPlayCount" type="com.example.firstspringboot.dto.RankPlayCountDTO">
         <constructor>
             <idArg column="song_id" javaType="java.lang.Long"/>
             <arg column="play_count" javaType="java.lang.Long"/>
         </constructor>
     </resultMap>
 
-    <resultMap id="dailyPlayStat" type="com.example.firstspringboot.mapper.DailyPlayStat">
+    <resultMap id="dailyPlayStat" type="com.example.firstspringboot.dto.DailyPlayStatDTO">
         <constructor>
             <idArg column="stat_date" javaType="java.time.LocalDate"/>
             <arg column="play_count" javaType="java.lang.Long"/>

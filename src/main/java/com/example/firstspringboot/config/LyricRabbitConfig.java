@@ -11,16 +11,17 @@ import org.springframework.context.annotation.Profile;
 
 @Configuration(proxyBeanMethods = false)
 public class LyricRabbitConfig {
-    // The demo disables the worker, so the listener won't open a connection to declare its queue.
+
+    // 监控环境可能未启用歌词任务监听器，启动时主动声明队列。
     @Bean
     @Profile("monitoring")
-    ApplicationRunner declareMonitoredQueue(AmqpAdmin admin, LyricProperties props) {
-        return args -> admin.declareQueue(lyricJobsQueue(props));
+    public ApplicationRunner declareMonitoredQueue(AmqpAdmin amqpAdmin, LyricProperties lyricProperties) {
+        return args -> amqpAdmin.declareQueue(lyricJobsQueue(lyricProperties));
     }
 
     @Bean
     @ConditionalOnProperty(prefix = "lyric.generation.rabbit", name = "enabled", havingValue = "true")
-    Queue lyricJobsQueue(LyricProperties props) {
-        return QueueBuilder.durable(props.getGeneration().getRabbit().getQueue()).build();
+    public Queue lyricJobsQueue(LyricProperties lyricProperties) {
+        return QueueBuilder.durable(lyricProperties.getGeneration().getRabbit().getQueue()).build();
     }
 }

@@ -20,13 +20,11 @@ public class RedisConfig {
     public RedisTemplate<String, String> redisTemplate(
             RedisConnectionFactory redisConnectionFactory
     ) {
-        RedisTemplate<String, String> redisTemplate =
-                new RedisTemplate<>();
+        RedisTemplate<String, String> redisTemplate = new RedisTemplate<>();
 
         redisTemplate.setConnectionFactory(redisConnectionFactory);
 
-        StringRedisSerializer stringSerializer =
-                new StringRedisSerializer();
+        StringRedisSerializer stringSerializer = new StringRedisSerializer();
         redisTemplate.setKeySerializer(stringSerializer);
         redisTemplate.setValueSerializer(stringSerializer);
         redisTemplate.setHashKeySerializer(stringSerializer);

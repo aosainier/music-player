@@ -5,6 +5,9 @@ package com.example.firstspringboot.common;
  */
 public class RedisKeyConstants {
 
+    /** 滑动窗口限流 Key 前缀 */
+    public static final String SLIDING_LIMIT = "sliding:v1:";
+
     /** 已发布歌词缓存 Key 前缀：lyric:published:v2:{songId}:{audioVersion} */
     public static final String PUBLISHED_LYRIC = "lyric:published:v2:";
 
@@ -12,7 +15,7 @@ public class RedisKeyConstants {
      * 歌词任务入队限流 Key 前缀：sliding:v1:lyric:enqueue:ip:{ip}（滑动窗口）。
      * 匿名可触发 whisper 转写任务，按 IP 限制新增入队频率防止遍历歌曲刷 CPU。
      */
-    public static final String LYRIC_ENQUEUE_LIMIT = "sliding:v1:lyric:enqueue:ip:";
+    public static final String LYRIC_ENQUEUE_LIMIT = SLIDING_LIMIT + "lyric:enqueue:ip:";
 
     /**
      * 图形验证码 Key 前缀：captcha:{captchaId}

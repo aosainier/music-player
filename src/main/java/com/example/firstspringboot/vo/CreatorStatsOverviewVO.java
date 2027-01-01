@@ -1,9 +1,16 @@
 package com.example.firstspringboot.vo;
 
-public record CreatorStatsOverviewVO(
-        long songCount,
-        long totalPlayCount,
-        long totalLikeCount,
-        long yesterdayPlayCount
-) {
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class CreatorStatsOverviewVO {
+
+    private long songCount;
+    private long totalPlayCount;
+    private long totalLikeCount;
+    private long yesterdayPlayCount;
 }

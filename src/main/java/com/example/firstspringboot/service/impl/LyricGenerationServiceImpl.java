@@ -1,16 +1,18 @@
 package com.example.firstspringboot.service.impl;
 
 import com.example.firstspringboot.common.LoginRedisScripts;
-import com.example.firstspringboot.common.LyricSourceRank;
+import com.example.firstspringboot.common.LyricConstants;
 import com.example.firstspringboot.common.RedisKeyConstants;
 import com.example.firstspringboot.config.LyricProperties;
+import com.example.firstspringboot.dto.AudioVersionDTO;
+import com.example.firstspringboot.dto.LyricWorkerRequestDTO;
+import com.example.firstspringboot.dto.LyricWorkerResultDTO;
 import com.example.firstspringboot.entity.SongLyric;
 import com.example.firstspringboot.entity.SongLyricJob;
+import com.example.firstspringboot.mapper.LyricJobStageMapper;
 import com.example.firstspringboot.mapper.SongLyricJobMapper;
 import com.example.firstspringboot.mapper.SongLyricMapper;
-import com.example.firstspringboot.mapper.LyricJobStageMapper;
 import com.example.firstspringboot.service.LyricAudioService;
-import com.example.firstspringboot.service.LyricAudioService.AudioVersion;
 import com.example.firstspringboot.service.LyricGenerationService;
 import com.example.firstspringboot.utils.Id3LyricParser;
 import com.example.firstspringboot.utils.LrcUtil;
@@ -44,17 +46,23 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
     private static final long LEASE_MARGIN_SECONDS = 60;
 
     @Resource
-    private SongLyricJobMapper jobMapper;
+    private SongLyricJobMapper songLyricJobMapper;
+
     @Resource
-    private LyricJobStageMapper stageMapper;
+    private LyricJobStageMapper lyricJobStageMapper;
+
     @Resource
     private SongLyricMapper songLyricMapper;
+
     @Resource
     private LyricAudioService lyricAudioService;
+
     @Resource
-    private LyricProperties props;
+    private LyricProperties lyricProperties;
+
     @Resource
     private ObjectMapper objectMapper;
+
     @Resource
     private RedisTemplate<String, String> redisTemplate;
 
@@ -63,45 +71,45 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
     private LyricWorker worker = this::runPython;
 
     @Override
-    public SongLyricJob findOrEnqueue(Long songId, AudioVersion audio, String reference, boolean retryFailed) {
-        SongLyricJob job = jobMapper.find(songId, audio.version());
+    public SongLyricJob findOrEnqueue(Long songId, AudioVersionDTO audio, String reference, boolean retryFailed) {
+        SongLyricJob job = songLyricJobMapper.find(songId, audio.getVersion());
         if (job == null) {
             if (!acquireEnqueueBudget(songId)) {
                 return null;
             }
-            jobMapper.enqueue(songId, audio.version());
+            songLyricJobMapper.enqueue(songId, audio.getVersion());
             nextPollAt.set(0);
-            job = jobMapper.find(songId, audio.version());
+            job = songLyricJobMapper.find(songId, audio.getVersion());
         }
         if (job != null && !reference.isBlank() && !reference.equals(job.getReferenceText())
                 && !"MANUAL_REVIEW".equals(job.getFailureReason())
-                && (REVIEW.equals(job.getStatus()) || READY.equals(job.getStatus()))) {
-            jobMapper.requeueForReference(job.getId(), reference);
+                && (LyricConstants.REVIEW.equals(job.getStatus()) || LyricConstants.READY.equals(job.getStatus()))) {
+            songLyricJobMapper.requeueForReference(job.getId(), reference);
             nextPollAt.set(0);
-            job = jobMapper.find(songId, audio.version());
+            job = songLyricJobMapper.find(songId, audio.getVersion());
         } else if (job != null && retryFailed && FAILED.equals(job.getStatus())) {
-            if (jobMapper.requeueFailed(job.getId(), clock.millis()) > 0) {
+            if (songLyricJobMapper.requeueFailed(job.getId(), clock.millis()) > 0) {
                 nextPollAt.set(0);
             }
-            job = jobMapper.find(songId, audio.version());
+            job = songLyricJobMapper.find(songId, audio.getVersion());
         }
         return job;
     }
 
     @Override
     public SongLyricJob enqueueForNewSong(Long songId) {
-        AudioVersion audio = lyricAudioService.resolve(songId);
+        AudioVersionDTO audio = lyricAudioService.resolve(songId);
         if (audio == null) {
             return null;
         }
-        jobMapper.enqueue(songId, audio.version());
+        songLyricJobMapper.enqueue(songId, audio.getVersion());
         nextPollAt.set(0);
-        return jobMapper.find(songId, audio.version());
+        return songLyricJobMapper.find(songId, audio.getVersion());
     }
 
     @Override
     public String trustedReference(SongLyric lyric) {
-        if (lyric == null || !LyricSourceRank.MANUAL.equals(lyric.getSource())) {
+        if (lyric == null || !LyricConstants.MANUAL.equals(lyric.getSource())) {
             return "";
         }
         String raw = lyric.getRawContent();
@@ -119,7 +127,7 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
         if (!(attrs instanceof ServletRequestAttributes servletAttrs)) {
             return true; // 非 HTTP 上下文（内部调用/单测）不设限
         }
-        int limit = props.getGeneration().getEnqueueIpHourlyLimit();
+        int limit = lyricProperties.getGeneration().getEnqueueIpHourlyLimit();
         try {
             Long allowed = redisTemplate.execute(
                     LoginRedisScripts.RATE_LIMIT_SCRIPT,
@@ -139,9 +147,10 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
         return true;
     }
 
+    @Override
     @Scheduled(fixedDelayString = "${lyric.generation.poll-delay-ms:2000}")
     public void pollForJobs() {
-        var config = props.getGeneration();
+        var config = lyricProperties.getGeneration();
         if (!config.isEnabled() || config.getRabbit().isEnabled()) {
             return;
         }
@@ -153,18 +162,20 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
         }
     }
 
+    @Override
     public void processNext() {
-        var config = props.getGeneration();
+        var config = lyricProperties.getGeneration();
         if (!config.isEnabled()) {
             return;
         }
-        process(jobMapper.next(clock.millis()));
+        process(songLyricJobMapper.next(clock.millis()));
     }
 
+    @Override
     public void processDispatchedJob(long jobId) {
-        var config = props.getGeneration();
+        var config = lyricProperties.getGeneration();
         if (config.isEnabled() && config.getRabbit().isEnabled()) {
-            process(jobMapper.findById(jobId));
+            process(songLyricJobMapper.findById(jobId));
         }
     }
 
@@ -172,20 +183,20 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
         if (job == null) {
             return;
         }
-        var config = props.getGeneration();
+        var config = lyricProperties.getGeneration();
         long now = clock.millis();
         nextPollAt.set(0);
         String token = UUID.randomUUID().toString();
         long lease = now + TimeUnit.SECONDS.toMillis(config.getTimeoutSeconds() + LEASE_MARGIN_SECONDS);
-        if (jobMapper.claim(job.getId(), token, now, lease, job.getAttempts(), config.getMaxAttempts()) == 0) {
-            jobMapper.expire(job.getId(), now, config.getMaxAttempts(), failedRetryAfter(now));
+        if (songLyricJobMapper.claim(job.getId(), token, now, lease, job.getAttempts(), config.getMaxAttempts()) == 0) {
+            songLyricJobMapper.expire(job.getId(), now, config.getMaxAttempts(), failedRetryAfter(now));
             return;
         }
 
         int attempt = job.getAttempts() + 1;
         try {
-            AudioVersion audio = lyricAudioService.resolve(job.getSongId());
-            if (audio == null || !audio.version().equals(job.getAudioVersion())) {
+            AudioVersionDTO audio = lyricAudioService.resolve(job.getSongId());
+            if (audio == null || !audio.getVersion().equals(job.getAudioVersion())) {
                 fail(job, token, audio == null ? "AUDIO_UNAVAILABLE" : "AUDIO_CHANGED");
                 return;
             }
@@ -193,33 +204,33 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
             String reference = trustedReference(stored);
             if (stored != null && LrcUtil.hasConflictingText(stored.getLrcContent(), reference)) {
                 // 保存空参考，人工解决冲突后可按确认的文本重新入队。
-                finish(job, token, REVIEW, null, "", 0);
+                finish(job, token, LyricConstants.REVIEW, null, "", 0);
                 return;
             }
             String embedded;
-            WorkerResult result;
+            LyricWorkerResultDTO result;
             try (var localAudio = lyricAudioService.materialize(job.getSongId(), audio)) {
-                embedded = Id3LyricParser.readLyrics(localAudio.path().toFile());
+                embedded = Id3LyricParser.readLyrics(localAudio.getPath().toFile());
                 if (!recordStage(job, token, "RECOGNIZING")) {
                     return;
                 }
-                result = worker.run(localAudio.path(), reference, embedded, attempt);
+                result = worker.run(localAudio.getPath(), reference, embedded, attempt);
             }
             if (!recordStage(job, token, "VALIDATING")) {
                 return;
             }
-            AudioVersion current = lyricAudioService.resolve(job.getSongId());
+            AudioVersionDTO current = lyricAudioService.resolve(job.getSongId());
             if (!Objects.equals(audio, current)) {
                 fail(job, token, current == null ? "AUDIO_UNAVAILABLE" : "AUDIO_CHANGED");
                 return;
             }
-            if (result.verified() && !reference.isBlank() && LrcUtil.hasTimingsForAllLines(result.lrc())) {
-                finish(job, token, READY, result.lrc(), reference, 0);
+            if (result.isVerified() && !reference.isBlank() && LrcUtil.hasTimingsForAllLines(result.getLrc())) {
+                finish(job, token, LyricConstants.READY, result.getLrc(), reference, 0);
             } else if (attempt < config.getMaxAttempts()
-                    && (!reference.isBlank() || result.lrc() == null || result.lrc().isBlank())) {
-                retry(job, token, result.lrc(), reference);
+                    && (!reference.isBlank() || result.getLrc() == null || result.getLrc().isBlank())) {
+                retry(job, token, result.getLrc(), reference);
             } else {
-                finish(job, token, REVIEW, result.lrc(), reference, 0);
+                finish(job, token, LyricConstants.REVIEW, result.getLrc(), reference, 0);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -235,8 +246,8 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
     }
 
     private boolean recordStage(SongLyricJob job, String token, String stage) {
-        return !props.getGeneration().getRabbit().isEnabled()
-                || stageMapper.recordRunningStage(job.getId(), token, clock.millis(), stage) == 1;
+        return !lyricProperties.getGeneration().getRabbit().isEnabled()
+                || lyricJobStageMapper.recordRunningStage(job.getId(), token, clock.millis(), stage) == 1;
     }
 
     private int retry(SongLyricJob job, String token, String lrc, String reference) {
@@ -244,7 +255,7 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
     }
 
     private int retry(SongLyricJob job, String token, String lrc, String reference, String reason) {
-        long delay = TimeUnit.SECONDS.toMillis(props.getGeneration().getRetryDelaySeconds());
+        long delay = TimeUnit.SECONDS.toMillis(lyricProperties.getGeneration().getRetryDelaySeconds());
         return finish(job, token, PENDING, lrc, reference, clock.millis() + delay, reason);
     }
 
@@ -259,7 +270,7 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
     private int finish(SongLyricJob job, String token, String status, String lrc, String reference,
                        long available, String failureReason) {
         long now = clock.millis();
-        int updated = jobMapper.finish(job.getId(), token, now, status,
+        int updated = songLyricJobMapper.finish(job.getId(), token, now, status,
                 available, lrc, reference, failureReason);
         if (updated == 0) {
             log.warn("歌曲 {} 任务 {} 写回状态 {} 被拒绝（租约已过期或已被其他 worker 接管）",
@@ -269,19 +280,19 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
     }
 
     private long failedRetryAfter(long now) {
-        return now + TimeUnit.SECONDS.toMillis(props.getGeneration().getFailedRetryCooldownSeconds());
+        return now + TimeUnit.SECONDS.toMillis(lyricProperties.getGeneration().getFailedRetryCooldownSeconds());
     }
 
-    private WorkerResult runPython(Path audio, String reference, String embedded, int attempt)
+    private LyricWorkerResultDTO runPython(Path audio, String reference, String embedded, int attempt)
             throws IOException, InterruptedException {
-        var config = props.getGeneration();
+        var config = lyricProperties.getGeneration();
         Path work = Files.createTempDirectory("lyric-job-");
         Path request = work.resolve("request.json");
         Path response = work.resolve("response.json");
         Path diagnostics = work.resolve("diagnostics.log");
         try {
             String model = attempt == 1 ? config.getModel() : config.getRetryModel();
-            objectMapper.writeValue(request.toFile(), new WorkerRequest(
+            objectMapper.writeValue(request.toFile(), new LyricWorkerRequestDTO(
                     audio.toString(), reference, embedded == null ? "" : embedded, model));
             ProcessBuilder builder = new ProcessBuilder(config.getPython(),
                     Path.of(config.getScript()).toAbsolutePath().toString(),
@@ -312,7 +323,7 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
                     process.destroyForcibly().waitFor();
                 }
             }
-            return objectMapper.readValue(response.toFile(), WorkerResult.class);
+            return objectMapper.readValue(response.toFile(), LyricWorkerResultDTO.class);
         } finally {
             Files.deleteIfExists(diagnostics);
             Files.deleteIfExists(response);
@@ -323,11 +334,8 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
 
     @FunctionalInterface
     public interface LyricWorker {
-        WorkerResult run(Path audio, String reference, String embedded, int attempt)
+        LyricWorkerResultDTO run(Path audio, String reference, String embedded, int attempt)
                 throws IOException, InterruptedException;
-    }
-
-    private record WorkerRequest(String audio, String reference, String embedded, String model) {
     }
 
     private static final class WorkerFailure extends IOException {
@@ -337,8 +345,5 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
             super(message);
             this.reason = reason;
         }
-    }
-
-    public record WorkerResult(boolean verified, String lrc) {
     }
 }

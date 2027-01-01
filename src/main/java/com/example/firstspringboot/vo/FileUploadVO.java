@@ -1,13 +1,20 @@
 package com.example.firstspringboot.vo;
 
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 /**
  * 普通文件（头像、封面）上传结果。
  */
-public record FileUploadVO(
-        String url,
-        String bucket,
-        String objectKey,
-        String contentType,
-        long size
-) {
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class FileUploadVO {
+
+    private String url;
+    private String bucket;
+    private String objectKey;
+    private String contentType;
+    private long size;
 }

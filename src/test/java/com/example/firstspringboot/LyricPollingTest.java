@@ -1,10 +1,13 @@
 package com.example.firstspringboot;
 
 import com.example.firstspringboot.config.LyricProperties;
+import com.example.firstspringboot.dto.AudioVersionDTO;
+import com.example.firstspringboot.dto.LyricWorkerRequestDTO;
+import com.example.firstspringboot.dto.LyricWorkerResultDTO;
 import com.example.firstspringboot.entity.SongLyricJob;
 import com.example.firstspringboot.mapper.SongLyricJobMapper;
-import com.example.firstspringboot.service.LyricAudioService.AudioVersion;
 import com.example.firstspringboot.service.impl.LyricGenerationServiceImpl;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -13,6 +16,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -32,8 +36,22 @@ class LyricPollingTest {
         Clock clock = mock(Clock.class);
         when(clock.millis()).thenAnswer(ignored -> now.get());
         ReflectionTestUtils.setField(generation, "clock", clock);
-        ReflectionTestUtils.setField(generation, "jobMapper", mapper);
-        ReflectionTestUtils.setField(generation, "props", properties);
+        ReflectionTestUtils.setField(generation, "songLyricJobMapper", mapper);
+        ReflectionTestUtils.setField(generation, "lyricProperties", properties);
+    }
+
+    @Test
+    void workerJsonPreservesRequestAndResultFields() throws Exception {
+        ObjectMapper json = new ObjectMapper();
+        LyricWorkerRequestDTO request = new LyricWorkerRequestDTO("song.mp3", "ref", "text", "small");
+        assertEquals(json.readTree("""
+                {"audio":"song.mp3","reference":"ref","embedded":"text","model":"small"}
+                """), json.valueToTree(request));
+
+        LyricWorkerResultDTO result = json.readValue("""
+                {"verified":true,"lrc":"[00:01]line"}
+                """, LyricWorkerResultDTO.class);
+        assertEquals(new LyricWorkerResultDTO(true, "[00:01]line"), result);
     }
 
     @Test
@@ -54,7 +72,7 @@ class LyricPollingTest {
 
     @Test
     void enqueueDuringAnEmptyQueryWakesTheNextTick() {
-        AudioVersion audio = new AudioVersion(Path.of("song.mp3"), "version");
+        AudioVersionDTO audio = new AudioVersionDTO(Path.of("song.mp3"), "version");
         when(mapper.next(START)).thenAnswer(ignored -> {
             generation.findOrEnqueue(7L, audio, "", false);
             return null;

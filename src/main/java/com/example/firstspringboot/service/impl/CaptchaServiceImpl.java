@@ -3,7 +3,7 @@ package com.example.firstspringboot.service.impl;
 import com.example.firstspringboot.common.RateLimiter;
 import com.example.firstspringboot.common.RedisKeyConstants;
 import com.example.firstspringboot.common.Result;
-import com.example.firstspringboot.common.WebRequestContext;
+import com.example.firstspringboot.utils.WebRequestUtil;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.exception.CaptchaRequiredException;
 import com.example.firstspringboot.service.CaptchaService;
@@ -35,7 +35,7 @@ public class CaptchaServiceImpl implements CaptchaService {
 
     @Override
     public Map<String, String> generate(String previousCaptchaId) {
-        rateLimiter.check("captcha:ip:" + WebRequestContext.clientIp(), 20, Duration.ofSeconds(60),
+        rateLimiter.check("captcha:ip:" + WebRequestUtil.clientIp(), 20, Duration.ofSeconds(60),
                 "图形验证码获取过于频繁，请稍后再试");
         SpecCaptcha captcha = new SpecCaptcha(130, 48, 4);
         String code = captcha.text();

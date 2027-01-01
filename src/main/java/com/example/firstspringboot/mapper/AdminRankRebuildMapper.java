@@ -1,5 +1,6 @@
 package com.example.firstspringboot.mapper;
 
+import com.example.firstspringboot.dto.RankRebuildResultDTO;
 import org.apache.ibatis.annotations.Arg;
 import org.apache.ibatis.annotations.ConstructorArgs;
 import org.apache.ibatis.annotations.Insert;
@@ -11,7 +12,6 @@ import java.time.LocalDate;
 
 @Mapper
 public interface AdminRankRebuildMapper {
-
     @Select("""
             SELECT updated_at, attempted_at, status FROM rank_daily_rebuild WHERE stat_date = #{day}
             """)
@@ -20,7 +20,7 @@ public interface AdminRankRebuildMapper {
             @Arg(column = "attempted_at", javaType = Long.class),
             @Arg(column = "status", javaType = String.class)
     })
-    RebuildResult find(@Param("day") LocalDate day);
+    RankRebuildResultDTO find(@Param("day") LocalDate day);
 
     @Insert("""
             INSERT INTO rank_daily_rebuild (stat_date, updated_at, attempted_at, status)
@@ -30,8 +30,5 @@ public interface AdminRankRebuildMapper {
                 status = IF(VALUES(attempted_at) >= attempted_at, VALUES(status), status),
                 attempted_at = GREATEST(VALUES(attempted_at), attempted_at)
             """)
-    void record(@Param("day") LocalDate day, @Param("result") RebuildResult result);
-
-    record RebuildResult(Long updatedAt, Long attemptedAt, String status) {
-    }
+    void record(@Param("day") LocalDate day, @Param("result") RankRebuildResultDTO result);
 }

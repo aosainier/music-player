@@ -1,14 +1,14 @@
 package com.example.firstspringboot.controller;
 
+import com.example.firstspringboot.common.LyricConstants;
+import com.example.firstspringboot.vo.PageVO;
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.dto.AdminLyricApproveDTO;
 import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
-import com.example.firstspringboot.mapper.UserMapper;
+import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AdminLyricReviewService;
 import com.example.firstspringboot.service.AuthSessionService;
-import com.example.firstspringboot.service.LyricGenerationService;
-import com.example.firstspringboot.vo.AdminLyricReviewPageVO;
 import com.example.firstspringboot.vo.AdminLyricReviewVO;
 import com.example.firstspringboot.vo.LyricVO;
 import org.junit.jupiter.api.Test;
@@ -24,6 +24,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -45,7 +47,7 @@ class AdminLyricControllerTest {
     @MockitoBean
     private AuthSessionService sessions;
     @MockitoBean
-    private UserMapper users;
+    private AccountRoleCache users;
     @MockitoBean
     private AdminLyricReviewService adminLyricReviewService;
 
@@ -89,11 +91,11 @@ class AdminLyricControllerTest {
                 "https://cdn/preview.mp3", "ver1", "review", 2,
                 "参考词", "[00:01.00]草稿歌词", 0.0);
         when(adminLyricReviewService.listReviewQueue(1, 20))
-                .thenReturn(new AdminLyricReviewPageVO(1, 20, 1, List.of(item)));
+                .thenReturn(new PageVO<>(1, 20, 1, List.of(item)));
         when(adminLyricReviewService.approve(10L, null))
-                .thenReturn(new LyricVO(10L, "[00:01.00]草稿歌词", 0.0, LyricGenerationService.READY));
+                .thenReturn(new LyricVO(10L, "[00:01.00]草稿歌词", 0.0, LyricConstants.READY));
         when(adminLyricReviewService.approve(10L, new AdminLyricApproveDTO("[00:01.00]修正歌词", 0.5)))
-                .thenReturn(new LyricVO(10L, "[00:01.00]修正歌词", 0.5, LyricGenerationService.READY));
+                .thenReturn(new LyricVO(10L, "[00:01.00]修正歌词", 0.5, LyricConstants.READY));
 
         mvc.perform(get("/admin/lyrics/review-queue")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN))
@@ -122,6 +124,6 @@ class AdminLyricControllerTest {
 
     private void authenticateAs(UserRole role) {
         when(sessions.authenticate(TOKEN)).thenReturn(ACCOUNT_ID);
-        when(users.selectActiveRole(ACCOUNT_ID)).thenReturn(role);
+        when(users.resolve(eq(ACCOUNT_ID), anyBoolean())).thenReturn(role);
     }
 }

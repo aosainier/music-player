@@ -55,7 +55,7 @@ class AuthSessionServiceTest {
         ReflectionTestUtils.setField(service, "jwtUtil", jwt);
         ReflectionTestUtils.setField(service, "jwtProperties", properties);
         ReflectionTestUtils.setField(service, "userMapper", users);
-        ReflectionTestUtils.setField(service, "sessionMapper", sessions);
+        ReflectionTestUtils.setField(service, "userSessionMapper", sessions);
         when(redis.opsForValue()).thenReturn(cache);
         when(cache.get(anyString())).thenAnswer(invocation -> cachedJson.get());
         doAnswer(invocation -> {

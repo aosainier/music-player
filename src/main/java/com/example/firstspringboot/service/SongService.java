@@ -13,7 +13,6 @@ public interface SongService {
     List<SongVO> search(String keyword);
     SongVO detail(Long id);
     SongPlayUrlVO getPlayUrl(Long id);
-    List<SongVO> ranking();
     SongCoverVO getCover(Long id) throws IOException;
     SongLikeVO getLike(Long songId);
     SongLikeVO setLiked(Long songId, boolean liked);

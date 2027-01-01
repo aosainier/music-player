@@ -6,7 +6,7 @@ import com.example.firstspringboot.enums.FileUploadStatus;
 import com.example.firstspringboot.enums.ImageCategory;
 import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
-import com.example.firstspringboot.mapper.UserMapper;
+import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.FileUploadRecordService;
 import com.example.firstspringboot.service.StorageService;
@@ -25,6 +25,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -48,7 +49,7 @@ class FileControllerTest {
     @MockitoBean
     private AuthSessionService sessions;
     @MockitoBean
-    private UserMapper users;
+    private AccountRoleCache users;
     @MockitoBean
     private StorageService storageService;
     @MockitoBean
@@ -187,6 +188,6 @@ class FileControllerTest {
 
     private void authenticateAs(UserRole role) {
         when(sessions.authenticate(TOKEN)).thenReturn(ACCOUNT_ID);
-        when(users.selectActiveRole(ACCOUNT_ID)).thenReturn(role);
+        when(users.resolve(eq(ACCOUNT_ID), anyBoolean())).thenReturn(role);
     }
 }

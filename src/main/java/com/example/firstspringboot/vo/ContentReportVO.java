@@ -5,18 +5,25 @@ import com.example.firstspringboot.enums.ContentReportStatus;
 import com.example.firstspringboot.enums.ContentReportTargetType;
 
 import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 /**
  * 普通用户提交举报后的返回视图。
  */
-public record ContentReportVO(
-        Long id,
-        ContentReportTargetType targetType,
-        Long targetId,
-        String reason,
-        ContentReportStatus status,
-        LocalDateTime createdAt
-) {
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class ContentReportVO {
+
+    private Long id;
+    private ContentReportTargetType targetType;
+    private Long targetId;
+    private String reason;
+    private ContentReportStatus status;
+    private LocalDateTime createdAt;
+
     public static ContentReportVO from(ContentReport report) {
         return new ContentReportVO(
                 report.getId(),

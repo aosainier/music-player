@@ -1,13 +1,11 @@
 package com.example.firstspringboot.service.impl;
 
-import com.example.firstspringboot.exception.BusinessException;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.firstspringboot.dto.CommentPublishDTO;
 import com.example.firstspringboot.entity.SongComment;
-import com.example.firstspringboot.exception.UnauthorizedException;
-import com.example.firstspringboot.mapper.SongCommentMapper;
+import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.mapper.SongCommentLikeMapper;
+import com.example.firstspringboot.mapper.SongCommentMapper;
 import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.SongCommentService;
@@ -17,6 +15,7 @@ import jakarta.annotation.Resource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.time.Duration;
 import java.util.List;
 
@@ -24,14 +23,16 @@ import java.util.List;
 public class SongCommentServiceImpl implements SongCommentService {
     private static final int PAGE_SIZE = 20;
     private static final int MAX_CONTENT_LENGTH = 1000;
-    public static final String DELETED_CONTENT = "[该评论已删除]";
 
     @Resource
-    private SongCommentMapper commentMapper;
+    private SongCommentMapper songCommentMapper;
+
     @Resource
-    private SongCommentLikeMapper commentLikeMapper;
+    private SongCommentLikeMapper songCommentLikeMapper;
+
     @Resource
     private SongMapper songMapper;
+
     @Resource
     private RedisTemplate<String, String> redisTemplate;
 
@@ -40,7 +41,7 @@ public class SongCommentServiceImpl implements SongCommentService {
         checkSongExists(songId);
         Long userId = LoginUserContext.getUserId();
         Long viewerId = userId == null ? -1L : userId;
-        List<SongCommentVO> comments = commentMapper.selectCommentPage(
+        List<SongCommentVO> comments = songCommentMapper.selectCommentPage(
                 songId, viewerId, parentId, before, PAGE_SIZE + 1);
         boolean hasMore = comments.size() > PAGE_SIZE;
         SongCommentPageVO page = new SongCommentPageVO();
@@ -48,7 +49,7 @@ public class SongCommentServiceImpl implements SongCommentService {
         page.setHasMore(hasMore);
         page.setViewerId(viewerId);
         // 总数仍包含回复，但只统计页面可见的评论。
-        page.setTotal(commentMapper.countVisible(songId));
+        page.setTotal(songCommentMapper.countVisible(songId));
         return page;
     }
 
@@ -62,8 +63,8 @@ public class SongCommentServiceImpl implements SongCommentService {
             throw new IllegalArgumentException("评论请输入1至1000字");
         }
         if (dto.getParentId() != null) {
-            SongComment parent = commentMapper.selectById(dto.getParentId());
-            if (parent == null || !songId.equals(parent.getSongId()) || parent.getParentId() != null || DELETED_CONTENT.equals(parent.getContent())) {
+            SongComment parent = songCommentMapper.selectById(dto.getParentId());
+            if (parent == null || !songId.equals(parent.getSongId()) || parent.getParentId() != null || SongComment.DELETED_CONTENT.equals(parent.getContent())) {
                 throw new BusinessException("原评论不存在");
             }
         }
@@ -78,7 +79,7 @@ public class SongCommentServiceImpl implements SongCommentService {
         comment.setUserId(userId);
         comment.setParentId(dto.getParentId());
         comment.setContent(content);
-        commentMapper.insert(comment);
+        songCommentMapper.insert(comment);
     }
 
     @Override
@@ -87,9 +88,9 @@ public class SongCommentServiceImpl implements SongCommentService {
         checkCommentExists(songId, commentId);
         // 数据库联合主键保证同一用户不能重复点赞。
         if (liked) {
-            commentLikeMapper.insertIfAbsent(commentId, userId);
+            songCommentLikeMapper.insertIfAbsent(commentId, userId);
         } else {
-            commentLikeMapper.deleteLike(commentId, userId);
+            songCommentLikeMapper.deleteLike(commentId, userId);
         }
     }
 
@@ -102,11 +103,11 @@ public class SongCommentServiceImpl implements SongCommentService {
             throw new BusinessException("只能删除自己的评论");
         }
         // 保留删除标记供数据追溯，查询层隐藏此评论及其回复。
-        commentMapper.update(null, new LambdaUpdateWrapper<SongComment>()
+        songCommentMapper.update(null, new LambdaUpdateWrapper<SongComment>()
                 .eq(SongComment::getId, commentId)
                 .eq(SongComment::getSongId, songId)
                 .eq(SongComment::getUserId, userId)
-                .set(SongComment::getContent, DELETED_CONTENT));
+                .set(SongComment::getContent, SongComment.DELETED_CONTENT));
     }
 
     private void checkSongExists(Long songId) {
@@ -116,13 +117,13 @@ public class SongCommentServiceImpl implements SongCommentService {
     }
 
     private SongComment checkCommentExists(Long songId, Long commentId) {
-        SongComment comment = commentMapper.selectById(commentId);
-        if (comment == null || !songId.equals(comment.getSongId()) || DELETED_CONTENT.equals(comment.getContent())) {
+        SongComment comment = songCommentMapper.selectById(commentId);
+        if (comment == null || !songId.equals(comment.getSongId()) || SongComment.DELETED_CONTENT.equals(comment.getContent())) {
             throw new BusinessException("评论不存在");
         }
         if (comment.getParentId() != null) {
-            SongComment parent = commentMapper.selectById(comment.getParentId());
-            if (parent == null || DELETED_CONTENT.equals(parent.getContent())) {
+            SongComment parent = songCommentMapper.selectById(comment.getParentId());
+            if (parent == null || SongComment.DELETED_CONTENT.equals(parent.getContent())) {
                 throw new BusinessException("评论不存在或已删除");
             }
         }

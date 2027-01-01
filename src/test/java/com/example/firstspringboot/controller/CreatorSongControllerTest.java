@@ -1,5 +1,6 @@
 package com.example.firstspringboot.controller;
 
+import com.example.firstspringboot.vo.PageVO;
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.dto.CreatorSongCreateDTO;
 import com.example.firstspringboot.dto.CreatorSongResubmitDTO;
@@ -9,10 +10,9 @@ import com.example.firstspringboot.enums.SongModerationStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
 import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
-import com.example.firstspringboot.mapper.UserMapper;
+import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.CreatorSongService;
-import com.example.firstspringboot.vo.CreatorSongPageVO;
 import com.example.firstspringboot.vo.CreatorSongVO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,6 +28,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -61,10 +63,9 @@ class CreatorSongControllerTest {
     @MockitoBean
     private AuthSessionService sessions;
     @MockitoBean
-    private UserMapper users;
+    private AccountRoleCache users;
     @MockitoBean
     private CreatorSongService creatorSongService;
-
     @Test
     void unauthenticatedRequestsGetJsonForbidden() throws Exception {
         mvc.perform(post("/creator/songs").contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
@@ -122,7 +123,7 @@ class CreatorSongControllerTest {
 
         when(creatorSongService.createSong(expectedCreate)).thenReturn(pendingVo);
         when(creatorSongService.listMySongs(1, 20))
-                .thenReturn(new CreatorSongPageVO(1, 20, 1, List.of(pendingVo)));
+                .thenReturn(new PageVO<>(1, 20, 1, List.of(pendingVo)));
         when(creatorSongService.updatePublishStatus(7L, new CreatorSongStatusDTO(SongPublishStatus.ONLINE)))
                 .thenReturn(onlineVo);
 
@@ -202,7 +203,7 @@ class CreatorSongControllerTest {
 
     private void authenticateAs(UserRole role) {
         when(sessions.authenticate(TOKEN)).thenReturn(ACCOUNT_ID);
-        when(users.selectActiveRole(ACCOUNT_ID)).thenReturn(role);
+        when(users.resolve(eq(ACCOUNT_ID), anyBoolean())).thenReturn(role);
     }
 
     private static CreatorSongVO sampleVo(Long id, SongAuditStatus audit, SongPublishStatus publish, String jobStatus) {

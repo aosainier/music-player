@@ -3,8 +3,8 @@ package com.example.firstspringboot.service.impl;
 import com.example.firstspringboot.config.LyricProperties;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.mapper.SongMapper;
-import com.example.firstspringboot.service.LyricAudioService.AudioVersion;
-import com.example.firstspringboot.service.LyricAudioService.LocalAudio;
+import com.example.firstspringboot.dto.AudioVersionDTO;
+import com.example.firstspringboot.utils.LocalAudio;
 import com.example.firstspringboot.service.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +41,7 @@ class LyricAudioServiceMinioTest {
 
         service = new LyricAudioServiceImpl();
         ReflectionTestUtils.setField(service, "songMapper", songMapper);
-        ReflectionTestUtils.setField(service, "props", props);
+        ReflectionTestUtils.setField(service, "lyricProperties", props);
         ReflectionTestUtils.setField(service, "storageServiceProvider", provider);
     }
 
@@ -55,15 +55,15 @@ class LyricAudioServiceMinioTest {
         Path downloaded = Files.writeString(tempDir.resolve("downloaded.mp3"), "audio-bytes");
         when(storageService.downloadToTempFile("music-audio", "2026/12/sample.mp3")).thenReturn(downloaded);
 
-        AudioVersion resolved = service.resolve(50L);
+        AudioVersionDTO resolved = service.resolve(50L);
         assertThat(resolved).isNotNull();
-        assertThat(resolved.path()).isNull();
-        assertThat(resolved.version()).hasSize(64);
+        assertThat(resolved.getPath()).isNull();
+        assertThat(resolved.getVersion()).hasSize(64);
         assertThat(service.readSidecarLrc(resolved)).isEmpty();
 
         try (LocalAudio local = service.materialize(50L, resolved)) {
-            assertThat(local.temporary()).isTrue();
-            assertThat(local.path()).isEqualTo(downloaded);
+            assertThat(local.isTemporary()).isTrue();
+            assertThat(local.getPath()).isEqualTo(downloaded);
             assertThat(Files.exists(downloaded)).isTrue();
         }
         assertThat(Files.exists(downloaded)).isFalse();
@@ -77,13 +77,13 @@ class LyricAudioServiceMinioTest {
         song.setUrl("/uploads/music/test.mp3");
         when(songMapper.selectById(51L)).thenReturn(song);
 
-        AudioVersion resolved = service.resolve(51L);
+        AudioVersionDTO resolved = service.resolve(51L);
         assertThat(resolved).isNotNull();
-        assertThat(resolved.path()).isNotNull();
+        assertThat(resolved.getPath()).isNotNull();
 
         try (LocalAudio local = service.materialize(51L, resolved)) {
-            assertThat(local.temporary()).isFalse();
-            assertThat(local.path()).isEqualTo(resolved.path());
+            assertThat(local.isTemporary()).isFalse();
+            assertThat(local.getPath()).isEqualTo(resolved.getPath());
         }
         assertThat(Files.exists(localFile)).isTrue();
     }

@@ -3,11 +3,12 @@ package com.example.firstspringboot.controller;
 import com.example.firstspringboot.common.Result;
 import com.example.firstspringboot.dto.AdminLyricApproveDTO;
 import com.example.firstspringboot.service.AdminLyricReviewService;
-import com.example.firstspringboot.vo.AdminLyricReviewPageVO;
-import com.example.firstspringboot.vo.AdminFailedLyricPageVO;
+import com.example.firstspringboot.vo.AdminFailedLyricVO;
+import com.example.firstspringboot.vo.AdminLyricReviewVO;
 import com.example.firstspringboot.vo.LyricVO;
+import com.example.firstspringboot.vo.PageVO;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,20 +24,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/admin/lyrics")
 @PreAuthorize("hasRole('ADMIN')")
-@RequiredArgsConstructor
 public class AdminLyricController {
 
-    private final AdminLyricReviewService adminLyricReviewService;
+    @Resource
+    private AdminLyricReviewService adminLyricReviewService;
 
     @GetMapping("/review-queue")
-    public Result<AdminLyricReviewPageVO> reviewQueue(
+    public Result<PageVO<AdminLyricReviewVO>> reviewQueue(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return Result.success(adminLyricReviewService.listReviewQueue(page, pageSize));
     }
 
     @GetMapping("/failed-queue")
-    public Result<AdminFailedLyricPageVO> failedQueue(
+    public Result<PageVO<AdminFailedLyricVO>> failedQueue(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return Result.success(adminLyricReviewService.listFailedQueue(page, pageSize));

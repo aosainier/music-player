@@ -2,37 +2,36 @@ package com.example.firstspringboot.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.example.firstspringboot.common.AuthThresholds;
+import com.example.firstspringboot.common.AuthConstants;
 import com.example.firstspringboot.common.LoginRedisScripts;
 import com.example.firstspringboot.common.RateLimiter;
 import com.example.firstspringboot.common.RedisKeyConstants;
 import com.example.firstspringboot.common.Result;
-import com.example.firstspringboot.common.WebRequestContext;
+import com.example.firstspringboot.utils.WebRequestUtil;
 import com.example.firstspringboot.dto.LoginDTO;
 import com.example.firstspringboot.dto.ProfileDTO;
 import com.example.firstspringboot.dto.RegisterDTO;
 import com.example.firstspringboot.entity.User;
+import com.example.firstspringboot.enums.FileUploadStatus;
+import com.example.firstspringboot.enums.ImageCategory;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.exception.CaptchaRequiredException;
 import com.example.firstspringboot.exception.UnauthorizedException;
 import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.security.LoginUserContext;
-import com.example.firstspringboot.service.CaptchaService;
-import com.example.firstspringboot.service.UserService;
-import com.example.firstspringboot.enums.FileUploadStatus;
-import com.example.firstspringboot.enums.ImageCategory;
 import com.example.firstspringboot.service.AuthSessionService;
+import com.example.firstspringboot.service.CaptchaService;
 import com.example.firstspringboot.service.FileUploadRecordService;
 import com.example.firstspringboot.service.StorageService;
+import com.example.firstspringboot.service.UserService;
 import com.example.firstspringboot.vo.FileUploadVO;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import com.example.firstspringboot.vo.LoginVO;
-import com.example.firstspringboot.vo.RefreshTokenVO;
 import com.example.firstspringboot.vo.UserInfoVO;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -87,8 +86,6 @@ public class UserServiceImpl implements UserService {
     @Resource
     private RateLimiter rateLimiter;
     @Resource
-    private LoginVoBuilder loginVoBuilder;
-    @Resource
     private UserInfoAssembler userInfoAssembler;
 
     /**
@@ -104,7 +101,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void register(RegisterDTO registerDTO) {
-        rateLimiter.check(RedisKeyConstants.IP_LIMIT + WebRequestContext.clientIp(), 20, Duration.ofSeconds(60),
+        rateLimiter.check(RedisKeyConstants.IP_LIMIT + WebRequestUtil.clientIp(), 20, Duration.ofSeconds(60),
                 "请求过于频繁，请稍后再试");
         captchaService.verify(registerDTO.getCaptchaId(), registerDTO.getCaptchaCode());
         User exist = userMapper.selectOne(
@@ -124,7 +121,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public LoginVO login(LoginDTO loginDTO) {
-        rateLimiter.check(RedisKeyConstants.IP_LIMIT + WebRequestContext.clientIp(), 20, Duration.ofSeconds(60),
+        rateLimiter.check(RedisKeyConstants.IP_LIMIT + WebRequestUtil.clientIp(), 20, Duration.ofSeconds(60),
                 "请求过于频繁，请稍后再试");
         String username = loginDTO.getUsername();
         if (username == null || username.isBlank()) {
@@ -132,7 +129,7 @@ public class UserServiceImpl implements UserService {
         }
         // 来源冷却独立于账号风险，换来源仍需通过账号级图形验证码。
         String sourceKey = RedisKeyConstants.LOGIN_SOURCE + DigestUtils.md5DigestAsHex(
-                (username + "\0" + WebRequestContext.clientIp()).getBytes(StandardCharsets.UTF_8));
+                (username + "\0" + WebRequestUtil.clientIp()).getBytes(StandardCharsets.UTF_8));
         Long remaining = redisTemplate.execute(LOGIN_SOURCE_COOLDOWN_SCRIPT,
                 List.of(sourceKey), "check");
         if (remaining == null) throw new IllegalStateException("登录来源状态检查异常");
@@ -155,7 +152,7 @@ public class UserServiceImpl implements UserService {
             log.warn("已清理无过期时间的登录失败计数");
         }
 
-        if (fails >= AuthThresholds.CAPTCHA_REQUIRED_THRESHOLD) {
+        if (fails >= AuthConstants.CAPTCHA_REQUIRED_THRESHOLD) {
             captchaService.verify(loginDTO.getCaptchaId(), loginDTO.getCaptchaCode());
         }
         User user = userMapper.selectOne(
@@ -182,26 +179,26 @@ public class UserServiceImpl implements UserService {
 
             Long cooldown = redisTemplate.execute(LOGIN_SOURCE_COOLDOWN_SCRIPT,
                     List.of(sourceKey), "fail",
-                    String.valueOf(AuthThresholds.SOURCE_FAIL_COOLDOWN_THRESHOLD));
+                    String.valueOf(AuthConstants.SOURCE_FAIL_COOLDOWN_THRESHOLD));
             if (cooldown == null) throw new IllegalStateException("登录来源失败计数异常");
             if (cooldown > 0) {
                 throw new CaptchaRequiredException(
                         "此来源尝试过于频繁，请" + cooldown + "秒后完成图形验证码重试");
             }
 
-            if (count >= AuthThresholds.CAPTCHA_REQUIRED_THRESHOLD) {
+            if (count >= AuthConstants.CAPTCHA_REQUIRED_THRESHOLD) {
                 throw new CaptchaRequiredException("用户名或密码错误，请完成图形验证码后重试");
             }
             throw new BusinessException(Result.CODE_PASSWORD_INVALID, "用户名或密码错误");
         }
         // 本人成功只清理自己的来源状态，账号风险按原窗口自然过期。
         redisTemplate.delete(sourceKey);
-        return loginVoBuilder.build(user);
+        return userInfoAssembler.buildLogin(user);
     }
 
     @Override
     public UserInfoVO getCurrentUserInfo() {
-        return userInfoAssembler.from(getCurrentUser());
+        return userInfoAssembler.buildUserInfo(getCurrentUser());
     }
 
     @Override
@@ -249,7 +246,7 @@ public class UserServiceImpl implements UserService {
             FileUploadVO uploaded = storageService.uploadImage(file, ImageCategory.AVATAR);
             int updated = userMapper.update(null, new LambdaUpdateWrapper<User>()
                     .eq(User::getId, user.getId())
-                    .set(User::getAvatar, uploaded.url()));
+                    .set(User::getAvatar, uploaded.getUrl()));
             if (updated == 0) {
                 throw new BusinessException("用户不存在");
             }
@@ -259,7 +256,7 @@ public class UserServiceImpl implements UserService {
                 recordService.recordImageUpload(
                         user.getId(), ImageCategory.AVATAR, uploaded, FileUploadStatus.BOUND, user.getId());
             }
-            return uploaded.url();
+            return uploaded.getUrl();
         }
 
         synchronized (avatarStorage) {
@@ -309,11 +306,6 @@ public class UserServiceImpl implements UserService {
             throw new UnauthorizedException("登录凭证缺失");
         }
         authSessionService.logout(userId, authorization.substring(7));
-    }
-
-    @Override
-    public RefreshTokenVO refreshAccessToken(String refreshToken) {
-        return authSessionService.refresh(refreshToken);
     }
 
     /**

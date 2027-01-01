@@ -7,16 +7,7 @@ import java.util.Map;
  */
 public interface CaptchaService {
 
-    /**
-     * 生成图形验证码
-     *
-     * @return {captchaId, image(base64 dataURL)}，有效期 120 秒
-     */
-    default Map<String, String> generate() {
-        return generate(null);
-    }
-
-    /** 换图时传入旧 ID，新图生成成功后作废旧图；同样受获取频率限制。 */
+    /** 生成验证码。首次获取时传入 null，换图成功后作废旧验证码。 */
     Map<String, String> generate(String previousCaptchaId);
 
     /**

@@ -66,6 +66,7 @@ public class MinioProperties {
 
     @Data
     public static class Buckets {
+
         @NotBlank(message = "音频桶名不能为空")
         private String audio = "music-audio";
 

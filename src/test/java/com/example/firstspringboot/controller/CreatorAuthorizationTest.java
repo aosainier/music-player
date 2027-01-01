@@ -1,5 +1,6 @@
 package com.example.firstspringboot.controller;
 
+import com.example.firstspringboot.vo.PageVO;
 import com.example.firstspringboot.common.Result;
 import com.example.firstspringboot.config.SecurityConfig;
 import com.example.firstspringboot.dto.CreatorApplyDTO;
@@ -7,11 +8,10 @@ import com.example.firstspringboot.dto.CreatorReviewDTO;
 import com.example.firstspringboot.enums.CreatorApplicationStatus;
 import com.example.firstspringboot.enums.UserRole;
 import com.example.firstspringboot.filter.JwtAuthenticationFilter;
-import com.example.firstspringboot.mapper.UserMapper;
+import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.CreatorApplicationService;
-import com.example.firstspringboot.vo.AdminCreatorApplicationPageVO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -27,6 +27,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -56,7 +58,7 @@ class CreatorAuthorizationTest {
     @MockitoBean
     private AuthSessionService sessions;
     @MockitoBean
-    private UserMapper users;
+    private AccountRoleCache users;
     @MockitoBean
     private CreatorApplicationService applications;
 
@@ -119,7 +121,7 @@ class CreatorAuthorizationTest {
     @Test
     void creatorExclusiveEndpointBlocksRegularUserAndAllowsCreatorAndAdmin() throws Exception {
         when(sessions.authenticate(TOKEN)).thenReturn(ACCOUNT_ID);
-        when(users.selectActiveRole(ACCOUNT_ID)).thenReturn(UserRole.USER, UserRole.CREATOR, UserRole.ADMIN);
+        when(users.resolve(eq(ACCOUNT_ID), anyBoolean())).thenReturn(UserRole.USER, UserRole.CREATOR, UserRole.ADMIN);
 
         mvc.perform(withToken(get(CREATOR_WORKSPACE)))
                 .andExpect(status().isForbidden())
@@ -199,7 +201,7 @@ class CreatorAuthorizationTest {
 
         authenticateAs(UserRole.ADMIN);
         when(applications.listApplications(CreatorApplicationStatus.PENDING, 1, 10))
-                .thenReturn(new AdminCreatorApplicationPageVO(1, 10, 0, java.util.List.of()));
+                .thenReturn(new PageVO<>(1, 10, 0, java.util.List.of()));
 
         mvc.perform(withToken(get("/admin/creator/applications")
                         .param("status", "PENDING")
@@ -228,7 +230,7 @@ class CreatorAuthorizationTest {
     @Test
     void creatorMethodHonorsCurrentDatabaseRoleWithTheSameToken() throws Exception {
         when(sessions.authenticate(TOKEN)).thenReturn(ACCOUNT_ID);
-        when(users.selectActiveRole(ACCOUNT_ID)).thenReturn(UserRole.USER, UserRole.CREATOR, UserRole.ADMIN, UserRole.USER);
+        when(users.resolve(eq(ACCOUNT_ID), anyBoolean())).thenReturn(UserRole.USER, UserRole.CREATOR, UserRole.ADMIN, UserRole.USER);
 
         mvc.perform(withToken(get(CREATOR_METHOD)))
                 .andExpect(status().isForbidden())
@@ -250,13 +252,13 @@ class CreatorAuthorizationTest {
 
         mvc.perform(review()).andExpect(status().isUnauthorized());
 
-        verify(users).selectActiveRole(ACCOUNT_ID);
+        verify(users).resolve(eq(ACCOUNT_ID), anyBoolean());
         verifyNoInteractions(applications);
     }
 
     private void authenticateAs(UserRole role) {
         when(sessions.authenticate(TOKEN)).thenReturn(ACCOUNT_ID);
-        when(users.selectActiveRole(ACCOUNT_ID)).thenReturn(role);
+        when(users.resolve(eq(ACCOUNT_ID), anyBoolean())).thenReturn(role);
     }
 
     private MockHttpServletRequestBuilder review() {

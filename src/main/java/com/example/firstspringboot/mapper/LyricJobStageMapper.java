@@ -5,7 +5,8 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-import java.time.LocalDateTime;
+import com.example.firstspringboot.vo.LyricJobStageVO;
+import com.example.firstspringboot.vo.LyricFailureCountVO;
 import java.util.List;
 
 @Mapper
@@ -24,7 +25,7 @@ public interface LyricJobStageMapper {
             FROM lyric_job_stage WHERE job_id = #{jobId}
             ORDER BY id DESC LIMIT 200
             """)
-    List<StageEntry> latestStages(@Param("jobId") long jobId);
+    List<LyricJobStageVO> latestStages(@Param("jobId") long jobId);
 
     @Select("""
             SELECT failure_reason AS reason, COUNT(*) AS count
@@ -33,8 +34,5 @@ public interface LyricJobStageMapper {
               AND stage IN ('QUEUED', 'FAILED') AND failure_reason IS NOT NULL
             GROUP BY failure_reason ORDER BY count DESC, reason
             """)
-    List<FailureCount> countFailures(@Param("hours") int hours);
-
-    record StageEntry(long id, int attempt, String stage, String failureReason, LocalDateTime createdAt) {}
-    record FailureCount(String reason, long count) {}
+    List<LyricFailureCountVO> countFailures(@Param("hours") int hours);
 }

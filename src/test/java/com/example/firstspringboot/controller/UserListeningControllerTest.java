@@ -7,14 +7,11 @@ import com.example.firstspringboot.filter.JwtAuthenticationFilter;
 import com.example.firstspringboot.mapper.AnnualListeningMapper;
 import com.example.firstspringboot.mapper.AnnualReportMapper;
 import com.example.firstspringboot.mapper.SongPlayEventMapper;
-import com.example.firstspringboot.mapper.UserMapper;
-import com.example.firstspringboot.service.AnnualListeningService;
-import com.example.firstspringboot.service.AnnualMessageClient;
-import com.example.firstspringboot.service.AnnualPortraitService;
-import com.example.firstspringboot.service.AnnualReportService;
+import com.example.firstspringboot.service.AccountRoleCache;
+import com.example.firstspringboot.service.impl.AnnualMessageClient;
 import com.example.firstspringboot.service.AuthSessionService;
-import com.example.firstspringboot.service.UserListeningService;
-import com.example.firstspringboot.vo.AnnualListeningRow;
+import com.example.firstspringboot.service.impl.UserListeningServiceImpl;
+import com.example.firstspringboot.dto.AnnualListeningRowDTO;
 import com.example.firstspringboot.vo.ListeningReportVO;
 import com.example.firstspringboot.vo.PlayHistoryItemVO;
 import org.junit.jupiter.api.Test;
@@ -37,6 +34,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -48,9 +46,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({UserListeningController.class, AnnualListeningController.class})
-@Import({SecurityConfig.class, JwtAuthenticationFilter.class, UserListeningService.class,
-        AnnualListeningService.class, AnnualReportService.class, AnnualPortraitService.class})
+@WebMvcTest(UserListeningController.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class, UserListeningServiceImpl.class})
 class UserListeningControllerTest {
     private static final String HISTORY_PATH = "/user/play-history";
     private static final String REPORT_PATH = "/user/listening-report";
@@ -77,7 +74,7 @@ class UserListeningControllerTest {
     @Test
     void reportCombinesBackendNumbersWithPolishedGreetingForTheLoggedInUser() throws Exception {
         var start = LocalDate.of(2024, 1, 1);
-        var rows = IntStream.range(0, 3).mapToObj(i -> new AnnualListeningRow(start.plusDays(i), 2,
+        var rows = IntStream.range(0, 3).mapToObj(i -> new AnnualListeningRowDTO(start.plusDays(i), 2,
                 7L, "歌曲", "歌手", "民谣", 120L, 4L, 120L, 0L, null)).toList();
         when(annual.selectDaily(USER_ID, start.atStartOfDay(), start.plusYears(1).atStartOfDay()))
                 .thenReturn(rows);
@@ -167,7 +164,7 @@ class UserListeningControllerTest {
     @MockitoBean
     private AuthSessionService authSessionService;
     @MockitoBean
-    private UserMapper users;
+    private AccountRoleCache users;
 
     @ParameterizedTest
     @ValueSource(strings = {HISTORY_PATH, REPORT_PATH, "/user/listening-stats", ANNUAL_PATH})
@@ -311,7 +308,7 @@ class UserListeningControllerTest {
 
     private MockHttpServletRequestBuilder authenticated(MockHttpServletRequestBuilder request) {
         when(authSessionService.authenticate(TOKEN)).thenReturn(USER_ID);
-        when(users.selectActiveRole(USER_ID)).thenReturn(UserRole.USER);
+        when(users.resolve(eq(USER_ID), anyBoolean())).thenReturn(UserRole.USER);
         return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN);
     }
 }

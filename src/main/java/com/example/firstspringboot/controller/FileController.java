@@ -11,8 +11,8 @@ import com.example.firstspringboot.service.StorageService;
 import com.example.firstspringboot.vo.AudioVerifyVO;
 import com.example.firstspringboot.vo.FileUploadVO;
 import com.example.firstspringboot.vo.PresignUploadVO;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,11 +26,13 @@ import org.springframework.web.multipart.MultipartFile;
  */
 @RestController
 @RequestMapping("/file")
-@RequiredArgsConstructor
 public class FileController {
 
-    private final StorageService storageService;
-    private final FileUploadRecordService fileUploadRecordService;
+    @Resource
+    private StorageService storageService;
+
+    @Resource
+    private FileUploadRecordService fileUploadRecordService;
 
     /** 普通图片上传（用于头像、封面）：仅限 jpg/png/webp 且不超过 5MB。 */
     @PreAuthorize("isAuthenticated()")
@@ -56,6 +58,6 @@ public class FileController {
     @PreAuthorize("hasAnyRole('CREATOR', 'ADMIN')")
     @PostMapping("/verify-audio")
     public Result<AudioVerifyVO> verifyAudio(@Valid @RequestBody AudioVerifyDTO request) {
-        return Result.success(fileUploadRecordService.verifyUploadedAudio(request.objectKey()));
+        return Result.success(fileUploadRecordService.verifyUploadedAudio(request.getObjectKey()));
     }
 }

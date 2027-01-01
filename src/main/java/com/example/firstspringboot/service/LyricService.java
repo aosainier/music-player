@@ -4,6 +4,12 @@ import com.example.firstspringboot.vo.LyricVO;
 
 public interface LyricService {
 
+    /** 公开入口仅允许读取已发布且可见歌曲的歌词。 */
+    LyricVO getPublicLyric(Long songId);
+
+    /** 公开入口刷新前先检查歌曲可见性。 */
+    LyricVO refreshPublicLyric(Long songId, boolean force);
+
     /**
      * 查询指定歌曲的歌词和发布状态。缺少可发布歌词时，若生成已启用且满足入队条件，
      * 本次查询可能提交后台任务。可用歌词和处理状态见 {@link LyricVO}。

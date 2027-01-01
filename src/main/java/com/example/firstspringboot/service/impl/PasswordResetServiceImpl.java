@@ -3,7 +3,7 @@ package com.example.firstspringboot.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.firstspringboot.common.RateLimiter;
-import com.example.firstspringboot.common.WebRequestContext;
+import com.example.firstspringboot.utils.WebRequestUtil;
 import com.example.firstspringboot.entity.User;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.mapper.UserMapper;
@@ -53,8 +53,8 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         limitIp();
         checkPhone(phone);
         captchaService.verify(captchaId, captchaCode);
-        limit("phone:" + phone, 1, 60000);
-        limit("daily:" + phone, 10, 86400000);
+        limit("phone:" + phone, 1, Duration.ofMinutes(1));
+        limit("daily:" + phone, 10, Duration.ofDays(1));
         User user = findUser(phone);
         // 不存在的号码也返回相同结果，避免通过发码接口查询注册情况。
         if (user == null || !Integer.valueOf(1).equals(user.getStatus())) return;
@@ -105,9 +105,9 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         if (phone == null || !phone.matches("^1[3-9]\\d{9}$")) throw new IllegalArgumentException("请输入正确的绑定手机号");
     }
     private void limitIp() {
-        limit("ip:" + WebRequestContext.clientIp(), 20, 60000);
+        limit("ip:" + WebRequestUtil.clientIp(), 20, Duration.ofMinutes(1));
     }
-    private void limit(String key, int count, long millis) {
-        rateLimiter.check("reset:" + key, count, millis, "操作过于频繁，请稍后再试");
+    private void limit(String key, int count, Duration window) {
+        rateLimiter.check("reset:" + key, count, window, "操作过于频繁，请稍后再试");
     }
 }

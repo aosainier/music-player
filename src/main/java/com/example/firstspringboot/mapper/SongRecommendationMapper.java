@@ -1,5 +1,6 @@
 package com.example.firstspringboot.mapper;
 
+import com.example.firstspringboot.dto.RecentPlayDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 
@@ -21,7 +22,7 @@ public interface SongRecommendationMapper {
             ) recent
             GROUP BY recent.song_id
             """)
-    List<RecentPlay> recentPlays(long userId);
+    List<RecentPlayDTO> recentPlays(long userId);
 
     @Select("""
             SELECT song_id
@@ -31,7 +32,4 @@ public interface SongRecommendationMapper {
             LIMIT 50
             """)
     List<Long> recentLikes(long userId);
-
-    record RecentPlay(long songId, int plays, int daysAgo) {
-    }
 }

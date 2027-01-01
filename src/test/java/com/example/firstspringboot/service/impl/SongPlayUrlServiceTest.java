@@ -65,11 +65,11 @@ class SongPlayUrlServiceTest {
 
         SongPlayUrlVO result = service.getPlayUrl(10L);
 
-        assertThat(result.songId()).isEqualTo(10L);
-        assertThat(result.url()).isEqualTo("https://cdn.example.com/music-audio/2026/12/track.mp3?X-Amz-Signature=abc");
-        assertThat(result.temporary()).isTrue();
-        assertThat(result.expiresInSeconds()).isEqualTo(900);
-        assertThat(result.expiresAt()).isEqualTo(FIXED_NOW.plusSeconds(900));
+        assertThat(result.getSongId()).isEqualTo(10L);
+        assertThat(result.getUrl()).isEqualTo("https://cdn.example.com/music-audio/2026/12/track.mp3?X-Amz-Signature=abc");
+        assertThat(result.isTemporary()).isTrue();
+        assertThat(result.getExpiresInSeconds()).isEqualTo(900);
+        assertThat(result.getExpiresAt()).isEqualTo(FIXED_NOW.plusSeconds(900));
         verify(storageService).presignAudioRead("music-audio", "2026/12/track.mp3", 900);
     }
 
@@ -81,11 +81,11 @@ class SongPlayUrlServiceTest {
 
         SongPlayUrlVO result = service.getPlayUrl(1L);
 
-        assertThat(result.songId()).isEqualTo(1L);
-        assertThat(result.url()).isEqualTo("/uploads/music/test.mp3");
-        assertThat(result.temporary()).isFalse();
-        assertThat(result.expiresAt()).isNull();
-        assertThat(result.expiresInSeconds()).isNull();
+        assertThat(result.getSongId()).isEqualTo(1L);
+        assertThat(result.getUrl()).isEqualTo("/uploads/music/test.mp3");
+        assertThat(result.isTemporary()).isFalse();
+        assertThat(result.getExpiresAt()).isNull();
+        assertThat(result.getExpiresInSeconds()).isNull();
     }
 
     @ParameterizedTest

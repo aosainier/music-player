@@ -5,6 +5,7 @@ import com.example.firstspringboot.vo.SongCommentPageVO;
 
 /** 歌曲评论、回复和点赞业务。 */
 public interface SongCommentService {
+
     /**
      * 按评论 ID 倒序分页。返回的 {@code total} 是整首歌可见的评论和回复总数。
      *

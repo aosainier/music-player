@@ -6,31 +6,38 @@ import com.example.firstspringboot.enums.SongModerationStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
 
 import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 /**
  * 创作者作品视图，包含审核状态、上下架状态与最新 AI 歌词任务状态。
  */
-public record CreatorSongVO(
-        Long id,
-        String name,
-        String artist,
-        String album,
-        String genre,
-        String cover,
-        String url,
-        Integer duration,
-        Long playCount,
-        Long likeCount,
-        SongAuditStatus auditStatus,
-        SongPublishStatus publishStatus,
-        SongModerationStatus moderationStatus,
-        String auditRemark,
-        String banReason,
-        LocalDateTime bannedAt,
-        String lyricJobStatus,
-        LocalDateTime createTime,
-        LocalDateTime updateTime
-) {
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class CreatorSongVO {
+
+    private Long id;
+    private String name;
+    private String artist;
+    private String album;
+    private String genre;
+    private String cover;
+    private String url;
+    private Integer duration;
+    private Long playCount;
+    private Long likeCount;
+    private SongAuditStatus auditStatus;
+    private SongPublishStatus publishStatus;
+    private SongModerationStatus moderationStatus;
+    private String auditRemark;
+    private String banReason;
+    private LocalDateTime bannedAt;
+    private String lyricJobStatus;
+    private LocalDateTime createTime;
+    private LocalDateTime updateTime;
+
     public static CreatorSongVO from(Song song, String lyricJobStatus) {
         return new CreatorSongVO(
                 song.getId(),

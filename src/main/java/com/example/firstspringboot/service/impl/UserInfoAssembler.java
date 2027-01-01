@@ -2,17 +2,40 @@ package com.example.firstspringboot.service.impl;
 
 import com.example.firstspringboot.entity.User;
 import com.example.firstspringboot.enums.UserRole;
+import com.example.firstspringboot.exception.BusinessException;
+import com.example.firstspringboot.service.AuthSessionService;
+import com.example.firstspringboot.vo.LoginVO;
+import com.example.firstspringboot.vo.RefreshTokenVO;
 import com.example.firstspringboot.vo.UserInfoVO;
+import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 
-/**
- * 装配设置页/资料接口的 UserInfoVO：绑定状态布尔、手机号与邮箱脱敏。
- * 用户信息与手机绑定共用，保证脱敏规则全站一致。
- */
+/** 密码登录和短信登录共用会话创建与用户资料脱敏规则。 */
 @Component
 public class UserInfoAssembler {
 
-    public UserInfoVO from(User user) {
+    @Resource
+    private AuthSessionService authSessionService;
+
+    /** 验证账号状态，创建会话并组装登录结果。 */
+    public LoginVO buildLogin(User user) {
+        if (!Integer.valueOf(1).equals(user.getStatus())) {
+            throw new BusinessException("账号不可用");
+        }
+        RefreshTokenVO tokens = authSessionService.start(user);
+        LoginVO vo = new LoginVO();
+        vo.setAccessToken(tokens.getAccessToken());
+        vo.setRefreshToken(tokens.getRefreshToken());
+        vo.setUserId(user.getId());
+        vo.setUsername(user.getUsername());
+        vo.setNickname(user.getNickname());
+        vo.setAvatar(user.getAvatar());
+        vo.setRole(user.getRole() != null ? user.getRole() : UserRole.USER);
+        return vo;
+    }
+
+    /** 组装个人资料，对绑定的手机和邮箱进行脱敏。 */
+    public UserInfoVO buildUserInfo(User user) {
         UserInfoVO vo = new UserInfoVO();
         String email = user.getEmail();
         boolean emailBound = email != null && !email.isBlank();

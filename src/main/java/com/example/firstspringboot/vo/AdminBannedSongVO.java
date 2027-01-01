@@ -7,26 +7,33 @@ import com.example.firstspringboot.enums.SongModerationStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
 
 import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 /**
  * 管理员端违规封禁歌曲视图。
  */
-public record AdminBannedSongVO(
-        Long id,
-        String name,
-        String artist,
-        String album,
-        String cover,
-        Long creatorId,
-        String creatorUsername,
-        String creatorNickname,
-        SongAuditStatus auditStatus,
-        SongPublishStatus publishStatus,
-        SongModerationStatus moderationStatus,
-        String banReason,
-        LocalDateTime bannedAt,
-        Long bannedBy
-) {
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class AdminBannedSongVO {
+
+    private Long id;
+    private String name;
+    private String artist;
+    private String album;
+    private String cover;
+    private Long creatorId;
+    private String creatorUsername;
+    private String creatorNickname;
+    private SongAuditStatus auditStatus;
+    private SongPublishStatus publishStatus;
+    private SongModerationStatus moderationStatus;
+    private String banReason;
+    private LocalDateTime bannedAt;
+    private Long bannedBy;
+
     public static AdminBannedSongVO from(Song song, User creator) {
         return new AdminBannedSongVO(
                 song.getId(),

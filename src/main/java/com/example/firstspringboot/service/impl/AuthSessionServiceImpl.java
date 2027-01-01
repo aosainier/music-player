@@ -2,12 +2,12 @@ package com.example.firstspringboot.service.impl;
 
 import com.example.firstspringboot.common.RedisKeyConstants;
 import com.example.firstspringboot.config.JwtProperties;
-import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.entity.User;
 import com.example.firstspringboot.entity.UserSession;
 import com.example.firstspringboot.exception.UnauthorizedException;
 import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.mapper.UserSessionMapper;
+import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.utils.JwtUtil;
 import com.example.firstspringboot.vo.RefreshTokenVO;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -44,12 +44,16 @@ public class AuthSessionServiceImpl implements AuthSessionService {
 
     @Resource
     private UserMapper userMapper;
+
     @Resource
-    private UserSessionMapper sessionMapper;
+    private UserSessionMapper userSessionMapper;
+
     @Resource
     private JwtUtil jwtUtil;
+
     @Resource
     private JwtProperties jwtProperties;
+
     @Resource
     private RedisTemplate<String, String> redisTemplate;
 
@@ -71,8 +75,8 @@ public class AuthSessionServiceImpl implements AuthSessionService {
         session.setCredentialVersion(credentialVersion(current));
         rotate(session);
         // 锁定账号后再操作会话行，所有建立、刷新、撤销使用相同锁顺序。
-        sessionMapper.deleteById(current.getId());
-        sessionMapper.insert(session);
+        userSessionMapper.deleteById(current.getId());
+        userSessionMapper.insert(session);
         cacheAfterCommit(session, current); //family,accessjti,凭据版本,用户状态，access的过期时间
         return tokens(session);
     }
@@ -85,7 +89,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
         if (allowByCache(userId, claims)) {
             return userId;
         }
-        UserSession session = sessionMapper.selectById(userId);
+        UserSession session = userSessionMapper.selectById(userId);
         User user = userMapper.selectById(userId);
         ensureActive(user);
         if (!matchesSession(session, user, claims)
@@ -104,7 +108,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
         Long userId = userId(claims);
         User user = userMapper.selectForSessionUpdate(userId);
         ensureActive(user);
-        UserSession session = sessionMapper.selectById(userId);
+        UserSession session = userSessionMapper.selectById(userId);
         if (!matchesSession(session, user, claims)
                 || session.getRefreshExpiresAt() <= clock.millis()) {
             throw new UnauthorizedException("登录已过期，请重新登录");
@@ -114,7 +118,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
             session.setPreviousRefreshJti(session.getRefreshJti());
             session.setPreviousValidUntil(Math.addExact(clock.millis(), TimeUnit.SECONDS.toMillis(jwtProperties.getRefreshGraceSeconds())));
             rotate(session);
-            sessionMapper.updateById(session);
+            userSessionMapper.updateById(session);
             cacheAfterCommit(session, user);
             return tokens(session);
         }
@@ -126,7 +130,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
             return tokens(session);
         }
 
-        sessionMapper.deleteById(userId);
+        userSessionMapper.deleteById(userId);
         evictAfterCommit(userId);
         throw new UnauthorizedException("登录状态异常，请重新登录");
     }
@@ -137,10 +141,10 @@ public class AuthSessionServiceImpl implements AuthSessionService {
         Claims claims = readClaims(accessToken, "access");
         if (!userId.equals(userId(claims))) throw new UnauthorizedException("登录状态异常");
         userMapper.selectForSessionUpdate(userId);
-        UserSession session = sessionMapper.selectById(userId);
+        UserSession session = userSessionMapper.selectById(userId);
         // 旧请求迟到时不能撤销另一端刚刚建立的新会话。
         if (session != null && Objects.equals(session.getFamily(), claims.get("family", String.class))) {
-            sessionMapper.deleteById(userId);
+            userSessionMapper.deleteById(userId);
             evictAfterCommit(userId);
         }
     }
@@ -150,7 +154,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     @Transactional
     public void revokeAll(Long userId) {
         userMapper.selectForSessionUpdate(userId);
-        sessionMapper.deleteById(userId);
+        userSessionMapper.deleteById(userId);
         evictAfterCommit(userId);
     }
 

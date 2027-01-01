@@ -21,8 +21,9 @@ public class LyricCacheServiceImpl implements LyricCacheService {
 
     @Resource
     private RedisTemplate<String, String> redisTemplate;
+
     @Resource
-    private LyricProperties props;
+    private LyricProperties lyricProperties;
 
     private final AtomicLong retryAt = new AtomicLong(AVAILABLE);
     private final AtomicBoolean probing = new AtomicBoolean();
@@ -58,10 +59,10 @@ public class LyricCacheServiceImpl implements LyricCacheService {
         } catch (RuntimeException e) {
             // Lettuce 的多数故障被包装成 RedisSystemException 等运行时异常，
             // 缓存只是加速层，任何 Redis 异常都降级为回源数据库，不穿透到接口。
-            long delay = TimeUnit.SECONDS.toNanos(props.getCacheRetrySeconds());
+            long delay = TimeUnit.SECONDS.toNanos(lyricProperties.getCacheRetrySeconds());
             // 仅首次故障或恢复探测失败设置截止时间，并发失败不会反复延长窗口。
             if (retryAt.compareAndSet(deadline, System.nanoTime() + delay)) {
-                log.warn("歌词缓存访问失败，{}秒后重试：{}", props.getCacheRetrySeconds(), e.toString());
+                log.warn("歌词缓存访问失败，{}秒后重试：{}", lyricProperties.getCacheRetrySeconds(), e.toString());
             }
             return null;
         } finally {

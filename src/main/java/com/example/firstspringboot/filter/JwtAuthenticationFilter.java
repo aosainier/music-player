@@ -1,7 +1,6 @@
 package com.example.firstspringboot.filter;
 
 import com.example.firstspringboot.enums.UserRole;
-import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.exception.UnauthorizedException;
@@ -12,7 +11,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -31,8 +29,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Resource
     private AuthSessionService authSessionService;
     @Resource
-    private UserMapper userMapper;
-    @Autowired(required = false)
     private AccountRoleCache accountRoleCache;
 
     /** 登录和发码入口不依赖旧会话，刷新接口自行验证请求体里的 refreshToken。 */
@@ -74,9 +70,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         try {
             Long userId = authSessionService.authenticate(token);
-            UserRole role = accountRoleCache == null
-                    ? userMapper.selectActiveRole(userId)
-                    : accountRoleCache.resolve(userId, requiresFreshRole(request));
+            UserRole role = accountRoleCache.resolve(userId, requiresFreshRole(request));
             if (role == null) {
                 throw new UnauthorizedException("账号不可用，请重新登录");
             }

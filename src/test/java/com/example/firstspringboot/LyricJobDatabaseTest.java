@@ -1,8 +1,9 @@
 package com.example.firstspringboot;
 
+import com.example.firstspringboot.dto.LyricJobDispatchDTO;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.example.firstspringboot.common.LyricSourceRank;
+import com.example.firstspringboot.common.LyricConstants;
 import com.example.firstspringboot.config.LyricProperties;
 import com.example.firstspringboot.controller.LyricController;
 import com.example.firstspringboot.entity.Song;
@@ -17,15 +18,15 @@ import com.example.firstspringboot.mapper.SongLyricJobMapper;
 import com.example.firstspringboot.mapper.SongLyricMapper;
 import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.service.LyricAudioService;
-import com.example.firstspringboot.service.LyricAudioService.AudioVersion;
+import com.example.firstspringboot.dto.AudioVersionDTO;
 import com.example.firstspringboot.service.LyricCacheService;
 import com.example.firstspringboot.service.LyricGenerationService;
-import com.example.firstspringboot.service.LyricRabbitScheduler;
+import com.example.firstspringboot.task.LyricRabbitScheduler;
 import com.example.firstspringboot.service.LyricService;
 import com.example.firstspringboot.service.impl.LyricAudioServiceImpl;
 import com.example.firstspringboot.service.impl.LyricGenerationServiceImpl;
 import com.example.firstspringboot.service.impl.LyricGenerationServiceImpl.LyricWorker;
-import com.example.firstspringboot.service.impl.LyricGenerationServiceImpl.WorkerResult;
+import com.example.firstspringboot.dto.LyricWorkerResultDTO;
 import com.example.firstspringboot.service.impl.LyricServiceImpl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -204,7 +205,7 @@ class LyricJobDatabaseTest {
         assertEquals("pending", enqueued.status());
         assertEquals("", enqueued.lrc());
 
-        JobRow initial = loadJobRow(fixture.songId(), fixture.audio().version());
+        JobRow initial = loadJobRow(fixture.songId(), fixture.audio().getVersion());
         assertEquals("pending", initial.status());
         assertEquals(0, initial.attempts());
 
@@ -220,13 +221,13 @@ class LyricJobDatabaseTest {
             aRuns.incrementAndGet();
             winnerEntered.countDown();
             assertTrue(releaseWinner.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            return new WorkerResult(true, CONTENT_B);
+            return new LyricWorkerResultDTO(true, CONTENT_B);
         });
         LyricGenerationServiceImpl workerB = createWorkerInstance(clock, mapperB.proxy(), (audio, ref, emb, attempt) -> {
             bRuns.incrementAndGet();
             winnerEntered.countDown();
             assertTrue(releaseWinner.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            return new WorkerResult(true, CONTENT_B);
+            return new LyricWorkerResultDTO(true, CONTENT_B);
         });
 
         CyclicBarrier barrier = new CyclicBarrier(2);
@@ -253,7 +254,7 @@ class LyricJobDatabaseTest {
             int totalClaimed = mapperA.sumClaimRows() + mapperB.sumClaimRows();
             assertEquals(1, totalClaimed, "数据库 claim 影响行数合计必须为 1");
 
-            JobRow running = loadJobRow(fixture.songId(), fixture.audio().version());
+            JobRow running = loadJobRow(fixture.songId(), fixture.audio().getVersion());
             assertEquals("running", running.status());
             assertEquals(1, running.attempts());
             assertNotNull(running.executionToken());
@@ -280,7 +281,7 @@ class LyricJobDatabaseTest {
 
             RecordingJobMapper winnerMapper = aRuns.get() == 1 ? mapperA : mapperB;
             assertEquals(1, winnerMapper.sumFinishRows());
-            JobRow ready = loadJobRow(fixture.songId(), fixture.audio().version());
+            JobRow ready = loadJobRow(fixture.songId(), fixture.audio().getVersion());
             assertEquals("ready", ready.status());
             assertEquals(1, ready.attempts());
             assertNull(ready.executionToken());
@@ -322,11 +323,11 @@ class LyricJobDatabaseTest {
         LyricGenerationServiceImpl workerA1 = createWorkerInstance(clock, mapperA1.proxy(), (audio, ref, emb, attempt) -> {
             a1Entered.countDown();
             assertTrue(a1Release.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            return new WorkerResult(true, CONTENT_B);
+            return new LyricWorkerResultDTO(true, CONTENT_B);
         });
         LyricGenerationServiceImpl workerB1 = createWorkerInstance(clock, mapperB1.proxy(), (audio, ref, emb, attempt) -> {
             b1Runs.incrementAndGet();
-            return new WorkerResult(true, CONTENT_B);
+            return new LyricWorkerResultDTO(true, CONTENT_B);
         });
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -334,7 +335,7 @@ class LyricJobDatabaseTest {
             Future<?> a1Future = pool.submit(workerA1::processNext);
             assertTrue(a1Entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
 
-            JobRow running1 = loadJobRow(songBeforeExpiry.songId(), songBeforeExpiry.audio().version());
+            JobRow running1 = loadJobRow(songBeforeExpiry.songId(), songBeforeExpiry.audio().getVersion());
             long lease1 = running1.leaseUntil();
             assertEquals(BASE_TIME_MS + LEASE_MS, lease1);
 
@@ -351,7 +352,7 @@ class LyricJobDatabaseTest {
             a1Release.countDown();
             a1Future.get(WAIT_SECONDS, TimeUnit.SECONDS);
             assertEquals(1, mapperA1.lastFinishRows(), "now == lease_until - 1 时原持有者 finish 应影响 1 行");
-            JobRow ready1 = loadJobRow(songBeforeExpiry.songId(), songBeforeExpiry.audio().version());
+            JobRow ready1 = loadJobRow(songBeforeExpiry.songId(), songBeforeExpiry.audio().getVersion());
             assertEquals("ready", ready1.status());
             assertEquals(CONTENT_B, ready1.lrcContent());
 
@@ -368,15 +369,15 @@ class LyricJobDatabaseTest {
             LyricGenerationServiceImpl workerA2 = createWorkerInstance(clock, mapperA2.proxy(), (audio, ref, emb, attempt) -> {
                 a2Entered.countDown();
                 assertTrue(a2Release.await(WAIT_SECONDS, TimeUnit.SECONDS));
-                return new WorkerResult(true, CONTENT_A);
+                return new LyricWorkerResultDTO(true, CONTENT_A);
             });
             LyricGenerationServiceImpl workerB2 = createWorkerInstance(clock, mapperB2.proxy(), (audio, ref, emb, attempt) ->
-                    new WorkerResult(true, CONTENT_B));
+                    new LyricWorkerResultDTO(true, CONTENT_B));
 
             Future<?> a2Future = pool.submit(workerA2::processNext);
             assertTrue(a2Entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
 
-            JobRow running2 = loadJobRow(songAtExpiry.songId(), songAtExpiry.audio().version());
+            JobRow running2 = loadJobRow(songAtExpiry.songId(), songAtExpiry.audio().getVersion());
             long lease2 = running2.leaseUntil();
             String tokenA2 = running2.executionToken();
 
@@ -387,7 +388,7 @@ class LyricJobDatabaseTest {
             assertEquals(0, mapperA2.lastFinishRows(),
                     "now == lease_until 时原持有者 finish 必须被 lease_until > now 拒绝（影响 0 行）");
 
-            JobRow stillExpiredRunning = loadJobRow(songAtExpiry.songId(), songAtExpiry.audio().version());
+            JobRow stillExpiredRunning = loadJobRow(songAtExpiry.songId(), songAtExpiry.audio().getVersion());
             assertEquals("running", stillExpiredRunning.status());
             assertEquals(1, stillExpiredRunning.attempts());
             assertEquals(tokenA2, stillExpiredRunning.executionToken());
@@ -402,7 +403,7 @@ class LyricJobDatabaseTest {
             assertEquals(1, mapperB2.lastClaimRows(), "now == lease_until 时 B 接管 claim 应影响 1 行");
             assertEquals(1, mapperB2.lastFinishRows(), "B 在新租约内 finish 应影响 1 行");
 
-            JobRow ready2 = loadJobRow(songAtExpiry.songId(), songAtExpiry.audio().version());
+            JobRow ready2 = loadJobRow(songAtExpiry.songId(), songAtExpiry.audio().getVersion());
             assertEquals("ready", ready2.status());
             assertEquals(2, ready2.attempts());
             assertNull(ready2.executionToken());
@@ -444,15 +445,15 @@ class LyricJobDatabaseTest {
             LyricGenerationServiceImpl workerA = createWorkerInstance(clock, mapperA.proxy(), (audio, ref, emb, attempt) -> {
                 aEntered.countDown();
                 assertTrue(aRelease.await(WAIT_SECONDS, TimeUnit.SECONDS));
-                return new WorkerResult(true, CONTENT_A);
+                return new LyricWorkerResultDTO(true, CONTENT_A);
             });
             LyricGenerationServiceImpl workerB = createWorkerInstance(clock, mapperB.proxy(), (audio, ref, emb, attempt) ->
-                    new WorkerResult(true, CONTENT_B));
+                    new LyricWorkerResultDTO(true, CONTENT_B));
 
             Future<?> aFuture = pool.submit(workerA::processNext);
             assertTrue(aEntered.await(WAIT_SECONDS, TimeUnit.SECONDS));
 
-            JobRow afterClaimA = loadJobRow(song1.songId(), song1.audio().version());
+            JobRow afterClaimA = loadJobRow(song1.songId(), song1.audio().getVersion());
             assertEquals("running", afterClaimA.status());
             assertEquals(1, afterClaimA.attempts());
             String tokenA = afterClaimA.executionToken();
@@ -465,7 +466,7 @@ class LyricJobDatabaseTest {
             assertEquals(1, mapperB.lastFinishRows());
             assertNotEquals(tokenA, mapperB.lastClaimToken());
 
-            JobRow afterCommitB = loadJobRow(song1.songId(), song1.audio().version());
+            JobRow afterCommitB = loadJobRow(song1.songId(), song1.audio().getVersion());
             assertEquals("ready", afterCommitB.status());
             assertEquals(2, afterCommitB.attempts());
             assertNull(afterCommitB.executionToken());
@@ -479,13 +480,13 @@ class LyricJobDatabaseTest {
             assertEquals(1, mapperA.finishRecords().size(), "迟到的 A 必须尝试写回一次");
             assertEquals(0, mapperA.lastFinishRows(), "迟到的 A 写回影响行数必须为 0");
 
-            JobRow afterLateA = loadJobRow(song1.songId(), song1.audio().version());
+            JobRow afterLateA = loadJobRow(song1.songId(), song1.audio().getVersion());
             assertEquals("ready", afterLateA.status());
             assertEquals(2, afterLateA.attempts());
             assertNull(afterLateA.executionToken());
             assertEquals(CONTENT_B, afterLateA.lrcContent(), "数据库必须保留内容 B，绝不能被内容 A 覆盖");
 
-            SongLyricJob mapperRead = realJobMapper.find(song1.songId(), song1.audio().version());
+            SongLyricJob mapperRead = realJobMapper.find(song1.songId(), song1.audio().getVersion());
             assertEquals("ready", mapperRead.getStatus());
             assertEquals(CONTENT_B, mapperRead.getLrcContent());
 
@@ -508,23 +509,23 @@ class LyricJobDatabaseTest {
             LyricGenerationServiceImpl workerA2 = createWorkerInstance(clock, mapperA2.proxy(), (audio, ref, emb, attempt) -> {
                 a2Entered.countDown();
                 assertTrue(a2Release.await(WAIT_SECONDS, TimeUnit.SECONDS));
-                return new WorkerResult(true, CONTENT_A);
+                return new LyricWorkerResultDTO(true, CONTENT_A);
             });
             LyricGenerationServiceImpl workerB2 = createWorkerInstance(clock, mapperB2.proxy(), (audio, ref, emb, attempt) -> {
                 b2Entered.countDown();
                 assertTrue(b2Release.await(WAIT_SECONDS, TimeUnit.SECONDS));
-                return new WorkerResult(true, CONTENT_B);
+                return new LyricWorkerResultDTO(true, CONTENT_B);
             });
 
             Future<?> a2Future = pool.submit(workerA2::processNext);
             assertTrue(a2Entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            JobRow a2Row = loadJobRow(song2.songId(), song2.audio().version());
+            JobRow a2Row = loadJobRow(song2.songId(), song2.audio().getVersion());
 
             clock.setMillis(a2Row.leaseUntil());
             Future<?> b2Future = pool.submit(workerB2::processNext);
             assertTrue(b2Entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
 
-            JobRow b2Running = loadJobRow(song2.songId(), song2.audio().version());
+            JobRow b2Running = loadJobRow(song2.songId(), song2.audio().getVersion());
             assertEquals("running", b2Running.status());
             assertEquals(2, b2Running.attempts());
             assertNotEquals(a2Row.executionToken(), b2Running.executionToken());
@@ -536,7 +537,7 @@ class LyricJobDatabaseTest {
             a2Future.get(WAIT_SECONDS, TimeUnit.SECONDS);
 
             assertEquals(0, mapperA2.lastFinishRows(), "即使 B 仍在运行且 lease_until > now，旧 token 写回仍必须为 0 行");
-            JobRow stillRunningB2 = loadJobRow(song2.songId(), song2.audio().version());
+            JobRow stillRunningB2 = loadJobRow(song2.songId(), song2.audio().getVersion());
             assertEquals("running", stillRunningB2.status());
             assertEquals(b2Running.executionToken(), stillRunningB2.executionToken());
             assertNull(stillRunningB2.lrcContent());
@@ -565,11 +566,11 @@ class LyricJobDatabaseTest {
                 throw new IOException("simulated late timeout exception from A");
             });
             LyricGenerationServiceImpl workerB3 = createWorkerInstance(clock, mapperB3.proxy(), (audio, ref, emb, attempt) ->
-                    new WorkerResult(true, CONTENT_B));
+                    new LyricWorkerResultDTO(true, CONTENT_B));
 
             Future<?> a3Future = pool.submit(workerA3::processNext);
             assertTrue(a3Entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            JobRow a3Row = loadJobRow(song3.songId(), song3.audio().version());
+            JobRow a3Row = loadJobRow(song3.songId(), song3.audio().getVersion());
 
             clock.setMillis(a3Row.leaseUntil());
             workerB3.processNext();
@@ -581,7 +582,7 @@ class LyricJobDatabaseTest {
             a3Future.get(WAIT_SECONDS, TimeUnit.SECONDS);
 
             assertEquals(0, mapperA3.lastFinishRows(), "迟到的 A 抛异常尝试 retry 写回影响行数也必须为 0");
-            JobRow afterLateException = loadJobRow(song3.songId(), song3.audio().version());
+            JobRow afterLateException = loadJobRow(song3.songId(), song3.audio().getVersion());
             assertEquals("ready", afterLateException.status());
             assertEquals(CONTENT_B, afterLateException.lrcContent());
             LyricHttpResponse http3 = getLyricHttp(song3.songId());
@@ -608,7 +609,7 @@ class LyricJobDatabaseTest {
     @Test
     void audioReplacedDuringExecutionFailsOldVersionAndEnqueuesNewVersion() throws Exception {
         SongFixture fixture = createSongWithReference(REFERENCE_TEXT);
-        String versionV1 = fixture.audio().version();
+        String versionV1 = fixture.audio().getVersion();
         assertEquals("pending", getLyricHttp(fixture.songId()).status());
 
         CountDownLatch entered = new CountDownLatch(1);
@@ -618,7 +619,7 @@ class LyricJobDatabaseTest {
         LyricGenerationServiceImpl workerA = createWorkerInstance(clock, mapperA.proxy(), (audio, ref, emb, attempt) -> {
             entered.countDown();
             assertTrue(release.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            return new WorkerResult(true, CONTENT_A);
+            return new LyricWorkerResultDTO(true, CONTENT_A);
         });
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -630,9 +631,9 @@ class LyricJobDatabaseTest {
             Files.writeString(fixture.audioPath(), "replaced-audio-payload-v2-longer-content", StandardCharsets.UTF_8);
             Files.setLastModifiedTime(fixture.audioPath(),
                     FileTime.fromMillis(System.currentTimeMillis() + 5_000L));
-            AudioVersion audioV2 = lyricAudioService.resolve(fixture.songId());
+            AudioVersionDTO audioV2 = lyricAudioService.resolve(fixture.songId());
             assertNotNull(audioV2);
-            assertNotEquals(versionV1, audioV2.version(), "替换音频后版本号必须变化");
+            assertNotEquals(versionV1, audioV2.getVersion(), "替换音频后版本号必须变化");
 
             release.countDown();
             workerFuture.get(WAIT_SECONDS, TimeUnit.SECONDS);
@@ -655,13 +656,13 @@ class LyricJobDatabaseTest {
             assertEquals("", afterReplace.lrc());
             assertEquals(0, cacheService.putCount());
 
-            JobRow newRow = loadJobRow(fixture.songId(), audioV2.version());
+            JobRow newRow = loadJobRow(fixture.songId(), audioV2.getVersion());
             assertEquals("pending", newRow.status());
             assertEquals(0, newRow.attempts());
             assertNull(newRow.lrcContent());
 
             System.out.printf("[M02a-3-audio-replace] songId=%d v1=%s(failed,lrc=null) v2=%s(pending,attempts=0) http=(%s,'')%n",
-                    fixture.songId(), versionV1.substring(0, 8), audioV2.version().substring(0, 8), afterReplace.status());
+                    fixture.songId(), versionV1.substring(0, 8), audioV2.getVersion().substring(0, 8), afterReplace.status());
         } finally {
             release.countDown();
             pool.shutdownNow();
@@ -690,7 +691,7 @@ class LyricJobDatabaseTest {
         assertEquals(1, mapper.lastClaimRows());
         assertEquals(1, mapper.lastFinishRows());
 
-        JobRow afterFirstFail = loadJobRow(fixture.songId(), fixture.audio().version());
+        JobRow afterFirstFail = loadJobRow(fixture.songId(), fixture.audio().getVersion());
         assertEquals("pending", afterFirstFail.status());
         assertEquals(1, afterFirstFail.attempts());
         assertNull(afterFirstFail.executionToken());
@@ -712,7 +713,7 @@ class LyricJobDatabaseTest {
         assertEquals(1, mapper.lastClaimRows());
         assertEquals(1, mapper.lastFinishRows());
 
-        JobRow afterSecondFail = loadJobRow(fixture.songId(), fixture.audio().version());
+        JobRow afterSecondFail = loadJobRow(fixture.songId(), fixture.audio().getVersion());
         assertEquals("failed", afterSecondFail.status());
         assertEquals(2, afterSecondFail.attempts());
         assertNull(afterSecondFail.executionToken());
@@ -728,7 +729,7 @@ class LyricJobDatabaseTest {
         assertEquals("failed", lyricService.refreshLyric(fixture.songId(), true).getStatus());
         clock.setMillis(afterSecondFail.availableAt());
         assertEquals("pending", lyricService.refreshLyric(fixture.songId(), true).getStatus());
-        JobRow requeued = loadJobRow(fixture.songId(), fixture.audio().version());
+        JobRow requeued = loadJobRow(fixture.songId(), fixture.audio().getVersion());
         assertEquals("pending", requeued.status());
         assertEquals(0, requeued.attempts());
 
@@ -756,30 +757,30 @@ class LyricJobDatabaseTest {
         LyricGenerationServiceImpl worker1 = createWorkerInstance(clock, mapper1.proxy(), (audio, ref, emb, attempt) -> {
             a1Entered.countDown();
             assertTrue(a1Release.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            return new WorkerResult(true, CONTENT_A);
+            return new LyricWorkerResultDTO(true, CONTENT_A);
         });
         LyricGenerationServiceImpl worker2 = createWorkerInstance(clock, mapper2.proxy(), (audio, ref, emb, attempt) -> {
             a2Entered.countDown();
             assertTrue(a2Release.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            return new WorkerResult(true, CONTENT_B);
+            return new LyricWorkerResultDTO(true, CONTENT_B);
         });
         LyricGenerationServiceImpl sweeper = createWorkerInstance(clock, sweeperMapper.proxy(), (audio, ref, emb, attempt) -> {
             fail("达到 maxAttempts 的到期任务不应被再次执行");
-            return new WorkerResult(false, "");
+            return new LyricWorkerResultDTO(false, "");
         });
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<?> f1 = pool.submit(worker1::processNext);
             assertTrue(a1Entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            JobRow r1 = loadJobRow(fixture.songId(), fixture.audio().version());
+            JobRow r1 = loadJobRow(fixture.songId(), fixture.audio().getVersion());
             assertEquals(1, r1.attempts());
 
             // 第 1 轮超时 -> 第 2 轮接管并同样超时
             clock.setMillis(r1.leaseUntil());
             Future<?> f2 = pool.submit(worker2::processNext);
             assertTrue(a2Entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            JobRow r2 = loadJobRow(fixture.songId(), fixture.audio().version());
+            JobRow r2 = loadJobRow(fixture.songId(), fixture.audio().getVersion());
             assertEquals(2, r2.attempts());
 
             // 第 2 轮租约到期 -> sweeper 的 claim 返回 0，调用 expire 转入 failed
@@ -787,7 +788,7 @@ class LyricJobDatabaseTest {
             sweeper.processNext();
             assertEquals(0, sweeperMapper.lastClaimRows(), "attempts == maxAttempts 时 claim 必须返回 0");
 
-            JobRow expired = loadJobRow(fixture.songId(), fixture.audio().version());
+            JobRow expired = loadJobRow(fixture.songId(), fixture.audio().getVersion());
             assertEquals("failed", expired.status());
             assertEquals(2, expired.attempts());
             assertNull(expired.executionToken());
@@ -831,21 +832,21 @@ class LyricJobDatabaseTest {
         AtomicInteger attemptsA = new AtomicInteger();
         LyricGenerationServiceImpl workerA = createWorkerInstance(clock, mapperA.proxy(), (audio, ref, emb, attempt) -> {
             if (attemptsA.incrementAndGet() == 1) {
-                return new WorkerResult(false, DRAFT_UNVERIFIED_1);
+                return new LyricWorkerResultDTO(false, DRAFT_UNVERIFIED_1);
             }
-            return new WorkerResult(true, DRAFT_MISSING_TIMINGS);
+            return new LyricWorkerResultDTO(true, DRAFT_MISSING_TIMINGS);
         });
 
         // 第 1 次：verified=false -> pending 重试，草稿落库但读路径屏蔽
         workerA.processNext();
         assertEquals(1, mapperA.lastFinishRows());
-        JobRow afterAttempt1 = loadJobRow(withRef.songId(), withRef.audio().version());
+        JobRow afterAttempt1 = loadJobRow(withRef.songId(), withRef.audio().getVersion());
         assertEquals("pending", afterAttempt1.status());
         assertEquals(1, afterAttempt1.attempts());
         assertEquals(DRAFT_UNVERIFIED_1, afterAttempt1.lrcContent(), "原始表保留未发布草稿供排障/复核");
         assertEquals(BASE_TIME_MS + RETRY_DELAY_MS, afterAttempt1.availableAt());
 
-        SongLyricJob maskedPending = realJobMapper.find(withRef.songId(), withRef.audio().version());
+        SongLyricJob maskedPending = realJobMapper.find(withRef.songId(), withRef.audio().getVersion());
         assertEquals("pending", maskedPending.getStatus());
         assertNull(maskedPending.getLrcContent(), "find() 必须屏蔽非 ready 状态的草稿");
 
@@ -858,13 +859,13 @@ class LyricJobDatabaseTest {
         clock.setMillis(afterAttempt1.availableAt());
         workerA.processNext();
         assertEquals(1, mapperA.lastFinishRows());
-        JobRow afterAttempt2 = loadJobRow(withRef.songId(), withRef.audio().version());
+        JobRow afterAttempt2 = loadJobRow(withRef.songId(), withRef.audio().getVersion());
         assertEquals("review", afterAttempt2.status());
         assertEquals(2, afterAttempt2.attempts());
         assertNull(afterAttempt2.executionToken());
         assertEquals(DRAFT_MISSING_TIMINGS, afterAttempt2.lrcContent());
 
-        SongLyricJob maskedReview = realJobMapper.find(withRef.songId(), withRef.audio().version());
+        SongLyricJob maskedReview = realJobMapper.find(withRef.songId(), withRef.audio().getVersion());
         assertEquals("review", maskedReview.getStatus());
         assertNull(maskedReview.getLrcContent(), "find() 必须屏蔽 review 状态的草稿");
 
@@ -880,16 +881,16 @@ class LyricJobDatabaseTest {
 
         RecordingJobMapper mapperB = new RecordingJobMapper(realJobMapper);
         LyricGenerationServiceImpl workerB = createWorkerInstance(clock, mapperB.proxy(), (audio, ref, emb, attempt) ->
-                new WorkerResult(false, DRAFT_UNVERIFIED_2));
+                new LyricWorkerResultDTO(false, DRAFT_UNVERIFIED_2));
         workerB.processNext();
         assertEquals(1, mapperB.lastFinishRows());
 
-        JobRow noRefRow = loadJobRow(noRef.songId(), noRef.audio().version());
+        JobRow noRefRow = loadJobRow(noRef.songId(), noRef.audio().getVersion());
         assertEquals("review", noRefRow.status());
         assertEquals(1, noRefRow.attempts());
         assertEquals(DRAFT_UNVERIFIED_2, noRefRow.lrcContent());
 
-        SongLyricJob maskedNoRef = realJobMapper.find(noRef.songId(), noRef.audio().version());
+        SongLyricJob maskedNoRef = realJobMapper.find(noRef.songId(), noRef.audio().getVersion());
         assertEquals("review", maskedNoRef.getStatus());
         assertNull(maskedNoRef.getLrcContent());
 
@@ -905,7 +906,7 @@ class LyricJobDatabaseTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "RUN_RABBIT_LYRIC_TEST", matches = "true")
-    void rabbitRedeliveryTakesOverAndRejectsLateWorkerResult() throws Exception {
+    void rabbitRedeliveryTakesOverAndRejectsLateLyricWorkerResultDTO() throws Exception {
         SongFixture fixture = createSongWithReference(REFERENCE_TEXT);
         assertEquals("pending", getLyricHttp(fixture.songId()).status());
 
@@ -934,12 +935,11 @@ class LyricJobDatabaseTest {
             if (attempt == 1) {
                 oldWorkerStarted.countDown();
                 assertTrue(releaseOldWorker.await(30, TimeUnit.SECONDS), "测试须显式恢复旧 Worker");
-                return new WorkerResult(true, CONTENT_A);
+                return new LyricWorkerResultDTO(true, CONTENT_A);
             }
-            return new WorkerResult(true, CONTENT_B);
+            return new LyricWorkerResultDTO(true, CONTENT_B);
         });
-        var scheduler = new LyricRabbitScheduler(outboxMapper, rabbit, props, worker);
-        ReflectionTestUtils.setField(scheduler, "clock", clock);
+        var scheduler = new LyricRabbitScheduler(outboxMapper, rabbit, props, worker, clock);
         var listener = new SimpleMessageListenerContainer(factory);
         listener.setQueueNames(queueName);
         listener.setConcurrentConsumers(2);
@@ -959,20 +959,20 @@ class LyricJobDatabaseTest {
             listener.start();
             scheduler.publishDue();
             assertTrue(oldWorkerStarted.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            JobRow claimed = loadJobRow(fixture.songId(), fixture.audio().version());
+            JobRow claimed = loadJobRow(fixture.songId(), fixture.audio().getVersion());
             assertEquals(1, claimed.attempts());
             assertNotNull(claimed.executionToken());
             clock.setMillis(claimed.leaseUntil() - 1);
             assertTrue(outboxMapper.due(clock.millis(), 10).isEmpty());
             scheduler.publishDue();
-            assertEquals(claimed, loadJobRow(fixture.songId(), fixture.audio().version()));
-            assertEquals(List.of(new LyricJobOutboxMapper.Dispatch(claimed.id(), claimed.leaseUntil())),
+            assertEquals(claimed, loadJobRow(fixture.songId(), fixture.audio().getVersion()));
+            assertEquals(List.of(new LyricJobDispatchDTO(claimed.id(), claimed.leaseUntil())),
                     outboxMapper.due(claimed.leaseUntil(), 10));
 
             clock.setMillis(claimed.leaseUntil());
             scheduler.publishDue();
             assertTrue(replacementDeliveryFinished.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            JobRow published = loadJobRow(fixture.songId(), fixture.audio().version());
+            JobRow published = loadJobRow(fixture.songId(), fixture.audio().getVersion());
             assertEquals("ready", published.status());
             assertEquals(2, published.attempts());
             assertNotEquals(claimed.executionToken(), mapper.lastClaimToken());
@@ -984,14 +984,14 @@ class LyricJobDatabaseTest {
             assertEquals(1, mapper.finishRecords().size(), "V2 的旧 Worker 应在校验阶段写入前退出");
             assertEquals(0, realJobMapper.finish(claimed.id(), claimed.executionToken(), clock.millis(),
                     "ready", 0, CONTENT_A, REFERENCE_TEXT, null));
-            assertEquals(published, loadJobRow(fixture.songId(), fixture.audio().version()));
+            assertEquals(published, loadJobRow(fixture.songId(), fixture.audio().getVersion()));
             assertEquals(CONTENT_B, getLyricHttp(fixture.songId()).lrc());
             assertEquals(0, jdbc.queryForObject(
                     "SELECT COUNT(*) FROM lyric_job_outbox WHERE job_id = ?", Integer.class, claimed.id()));
             assertEquals(List.of("2:AUTO_PUBLISHED", "2:VALIDATING", "2:RECOGNIZING",
                             "2:PREPROCESSING", "1:RECOGNIZING", "1:PREPROCESSING", "0:QUEUED"),
                     stageMapper.latestStages(claimed.id()).stream()
-                            .map(row -> row.attempt() + ":" + row.stage()).toList());
+                            .map(row -> row.getAttempt() + ":" + row.getStage()).toList());
             System.out.printf("[3.3-v2] deliveries=%d attempts=%d acceptedFinishes=%d staleFinishRows=0 outboxRows=0%n",
                     deliveries.get(), published.attempts(), mapper.sumFinishRows());
         } finally {
@@ -1026,12 +1026,12 @@ class LyricJobDatabaseTest {
             SongLyric lyric = new SongLyric();
             lyric.setSongId(song.getId());
             lyric.setRawContent(rawReference);
-            lyric.setSource(LyricSourceRank.MANUAL);
+            lyric.setSource(LyricConstants.MANUAL);
             lyric.setLyricOffset(0.0);
             songLyricMapper.insert(lyric);
         }
 
-        AudioVersion audio = lyricAudioService.resolve(song.getId());
+        AudioVersionDTO audio = lyricAudioService.resolve(song.getId());
         assertNotNull(audio, "临时音频必须可解析");
         return new SongFixture(song.getId(), audioPath, audio);
     }
@@ -1040,11 +1040,11 @@ class LyricJobDatabaseTest {
                                                             SongLyricJobMapper jobMapper,
                                                             LyricWorker workerFn) {
         LyricGenerationServiceImpl instance = new LyricGenerationServiceImpl();
-        ReflectionTestUtils.setField(instance, "jobMapper", jobMapper);
-        ReflectionTestUtils.setField(instance, "stageMapper", stageMapper);
+        ReflectionTestUtils.setField(instance, "songLyricJobMapper", jobMapper);
+        ReflectionTestUtils.setField(instance, "lyricJobStageMapper", stageMapper);
         ReflectionTestUtils.setField(instance, "songLyricMapper", songLyricMapper);
         ReflectionTestUtils.setField(instance, "lyricAudioService", lyricAudioService);
-        ReflectionTestUtils.setField(instance, "props", props);
+        ReflectionTestUtils.setField(instance, "lyricProperties", props);
         ReflectionTestUtils.setField(instance, "objectMapper", objectMapper);
         ReflectionTestUtils.setField(instance, "redisTemplate", redisTemplate);
         ReflectionTestUtils.setField(instance, "clock", workerClock);
@@ -1089,7 +1089,7 @@ class LyricJobDatabaseTest {
                 songId, audioVersion);
     }
 
-    private record SongFixture(Long songId, Path audioPath, AudioVersion audio) {
+    private record SongFixture(Long songId, Path audioPath, AudioVersionDTO audio) {
     }
 
     private record LyricHttpResponse(Long songId, String status, String lrc, String rawJson) {
@@ -1304,6 +1304,11 @@ class LyricJobDatabaseTest {
         @Bean
         LyricService lyricService() {
             return new LyricServiceImpl();
+        }
+
+        @Bean
+        com.example.firstspringboot.service.LyricEditorialService editorialService() {
+            return org.mockito.Mockito.mock(com.example.firstspringboot.service.LyricEditorialService.class);
         }
 
         @Bean
