@@ -1,7 +1,7 @@
 package com.example.firstspringboot.service;
 
+import com.example.firstspringboot.common.SongPlayRecorded;
 import com.example.firstspringboot.enums.SongRankType;
-import com.example.firstspringboot.event.SongPlayRecorded;
 import com.example.firstspringboot.vo.SongRankVO;
 import com.example.firstspringboot.vo.SongVO;
 

@@ -1,9 +1,10 @@
 package com.example.firstspringboot.service.impl;
 
+import com.example.firstspringboot.common.SongPlayRecorded;
+import com.example.firstspringboot.common.TimeConstants;
 import com.example.firstspringboot.utils.SongVisibilityUtil;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.enums.SongRankType;
-import com.example.firstspringboot.event.SongPlayRecorded;
 import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.service.SongRankService;
 import com.example.firstspringboot.vo.SongRankVO;
@@ -84,7 +85,7 @@ public class SongRankServiceImpl implements SongRankService {
 
     @Override
     public List<SongRankVO> list(SongRankType type, int limit) {
-        return list(type, limit, LocalDateTime.now(SongPlayRecorded.ZONE));
+        return list(type, limit, LocalDateTime.now(TimeConstants.ZONE));
     }
 
     List<SongRankVO> list(SongRankType type, int limit, LocalDateTime now) {

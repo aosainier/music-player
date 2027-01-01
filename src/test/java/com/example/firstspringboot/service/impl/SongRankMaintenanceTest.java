@@ -1,7 +1,7 @@
 package com.example.firstspringboot.service.impl;
 
+import com.example.firstspringboot.common.TimeConstants;
 import com.example.firstspringboot.enums.DailyRestoreResult;
-import com.example.firstspringboot.event.SongPlayRecorded;
 
 import com.example.firstspringboot.dto.RankPlayCountDTO;
 import com.example.firstspringboot.mapper.SongPlayDailyStatsMapper;
@@ -131,7 +131,7 @@ class SongRankMaintenanceTest {
         order.verify(redis).hasKey(YESTERDAY_KEY);
         verifyNoMoreInteractions(stats, redis);
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> service().restoreClosedDay(LocalDate.now(SongPlayRecorded.ZONE)));
+                .isThrownBy(() -> service().restoreClosedDay(LocalDate.now(TimeConstants.ZONE)));
     }
 
     @Test
@@ -144,7 +144,7 @@ class SongRankMaintenanceTest {
         String monthMarker = currentMonth + ":restored";
         LocalDate weekStart = LocalDate.of(2020, 12, 28);
         LocalDate monthStart = LocalDate.of(2021, 1, 1);
-        String midnight = Long.toString(recoveryDay.plusDays(1).atStartOfDay(SongPlayRecorded.ZONE).toEpochSecond());
+        String midnight = Long.toString(recoveryDay.plusDays(1).atStartOfDay(TimeConstants.ZONE).toEpochSecond());
         when(redis.hasKey(anyString())).thenAnswer(invocation ->
                 !List.of(currentMonth, weekMarker, monthMarker).contains(invocation.getArgument(0)));
         when(stats.sumPeriod(weekStart, recoveryDay)).thenReturn(List.of(new RankPlayCountDTO(17L, 50L)));

@@ -3,6 +3,7 @@ package com.example.firstspringboot.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.firstspringboot.common.LyricConstants;
+import com.example.firstspringboot.common.TimeConstants;
 import com.example.firstspringboot.config.MinioProperties;
 import com.example.firstspringboot.dto.BoundAudioDTO;
 import com.example.firstspringboot.dto.CreatorSongCreateDTO;
@@ -20,7 +21,6 @@ import com.example.firstspringboot.enums.CreatorApplicationStatus;
 import com.example.firstspringboot.enums.SongAuditStatus;
 import com.example.firstspringboot.enums.SongModerationStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
-import com.example.firstspringboot.event.SongPlayRecorded;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.mapper.CreatorApplicationMapper;
 import com.example.firstspringboot.mapper.SongLikeMapper;
@@ -97,7 +97,7 @@ public class CreatorSongServiceImpl implements CreatorSongService {
     @Resource
     private MinioProperties minioProperties;
 
-    private Clock clock = Clock.system(SongPlayRecorded.ZONE);
+    private Clock clock = Clock.system(TimeConstants.ZONE);
 
     @Transactional
     @Override

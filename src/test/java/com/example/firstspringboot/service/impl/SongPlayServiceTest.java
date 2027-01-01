@@ -1,10 +1,11 @@
 package com.example.firstspringboot.service.impl;
 
+import com.example.firstspringboot.common.SongPlayRecorded;
+import com.example.firstspringboot.common.TimeConstants;
 import com.example.firstspringboot.dto.SongPlayHourDTO;
 import com.example.firstspringboot.dto.ListeningHourDTO;
 import com.example.firstspringboot.dto.PlayReportDTO;
 import com.example.firstspringboot.service.SongPlayService;
-import com.example.firstspringboot.event.SongPlayRecorded;
 
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.entity.SongPlayEvent;
@@ -125,7 +126,7 @@ class SongPlayServiceTest {
         when(songs.selectById(SONG_ID)).thenReturn(song);
         Instant recent = Instant.now().truncatedTo(ChronoUnit.HOURS).minusSeconds(3600);
         Instant old = recent.minus(9, ChronoUnit.DAYS);
-        var start = java.time.LocalDateTime.ofInstant(old, SongPlayRecorded.ZONE);
+        var start = java.time.LocalDateTime.ofInstant(old, TimeConstants.ZONE);
         var prior = new SongPlayHourDTO(start, 10, start.plusSeconds(10));
         var parts = List.of(new ListeningHourDTO(old.toEpochMilli(), 10, old.plusSeconds(10).toEpochMilli()),
                 new ListeningHourDTO(recent.toEpochMilli(), 30, recent.plusSeconds(30).toEpochMilli()));

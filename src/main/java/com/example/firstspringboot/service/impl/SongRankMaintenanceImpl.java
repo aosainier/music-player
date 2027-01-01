@@ -1,9 +1,9 @@
 package com.example.firstspringboot.service.impl;
 
+import com.example.firstspringboot.common.TimeConstants;
 import com.example.firstspringboot.dto.RankPlayCountDTO;
 import com.example.firstspringboot.enums.DailyRestoreResult;
 import com.example.firstspringboot.enums.SongRankType;
-import com.example.firstspringboot.event.SongPlayRecorded;
 import com.example.firstspringboot.mapper.SongPlayDailyStatsMapper;
 import com.example.firstspringboot.service.SongRankMaintenance;
 import jakarta.annotation.Resource;
@@ -88,20 +88,20 @@ public class SongRankMaintenanceImpl implements SongRankMaintenance {
     @Resource
     private RedisTemplate<String, String> redisTemplate;
 
-    @Scheduled(cron = "${music.rank.maintenance.daily-cron:0 10 0 * * *}", zone = SongPlayRecorded.ZONE_ID)
+    @Scheduled(cron = "${music.rank.maintenance.daily-cron:0 10 0 * * *}", zone = TimeConstants.ZONE_ID)
     @Override
     public void summarizeDaily() {
-        summarizeDaily(LocalDate.now(SongPlayRecorded.ZONE));
+        summarizeDaily(LocalDate.now(TimeConstants.ZONE));
     }
 
     void summarizeDaily(LocalDate today) {
         songPlayDailyStatsMapper.summarize(today.minusDays(2), today);
     }
 
-    @Scheduled(cron = "${music.rank.maintenance.hourly-cron:0 15 * * * *}", zone = SongPlayRecorded.ZONE_ID)
+    @Scheduled(cron = "${music.rank.maintenance.hourly-cron:0 15 * * * *}", zone = TimeConstants.ZONE_ID)
     @Override
     public void refreshRanks() {
-        LocalDate today = LocalDate.now(SongPlayRecorded.ZONE);
+        LocalDate today = LocalDate.now(TimeConstants.ZONE);
         try {
             restoreRecentRanks(today);
         } catch (DataAccessException e) {
@@ -113,7 +113,7 @@ public class SongRankMaintenanceImpl implements SongRankMaintenance {
     @EventListener(ApplicationReadyEvent.class)
     @Override
     public void restoreOnStartup() {
-        LocalDate today = LocalDate.now(SongPlayRecorded.ZONE);
+        LocalDate today = LocalDate.now(TimeConstants.ZONE);
         try {
             // 补齐停机期间错过的统计，覆盖本月、ISO 本周及日榜保留区间。
             songPlayDailyStatsMapper.summarize(today.minusDays(31), today);
@@ -152,7 +152,7 @@ public class SongRankMaintenanceImpl implements SongRankMaintenance {
 
     @Override
     public DailyRestoreResult restoreClosedDay(LocalDate day) {
-        if (!day.isBefore(LocalDate.now(SongPlayRecorded.ZONE))) {
+        if (!day.isBefore(LocalDate.now(TimeConstants.ZONE))) {
             throw new IllegalArgumentException("仅支持恢复已结束日期的榜单");
         }
         // 确保补齐停机期间尚未汇总的有效播放，由 SQL 幂等覆盖当日汇总。
@@ -198,7 +198,7 @@ public class SongRankMaintenanceImpl implements SongRankMaintenance {
             songPlayDailyStatsMapper.summarize(start, today);
             rows = songPlayDailyStatsMapper.sumPeriod(start, today);
         }
-        String midnight = Long.toString(today.plusDays(1).atStartOfDay(SongPlayRecorded.ZONE).toEpochSecond());
+        String midnight = Long.toString(today.plusDays(1).atStartOfDay(TimeConstants.ZONE).toEpochSecond());
         redisTemplate.execute(REBUILD_CURRENT_PERIOD, List.of(target, liveDay, marker),
                 scoreArguments(ttl, rows, midnight));
     }

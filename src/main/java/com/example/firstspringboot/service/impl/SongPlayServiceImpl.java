@@ -2,11 +2,12 @@ package com.example.firstspringboot.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.example.firstspringboot.common.SongPlayRecorded;
+import com.example.firstspringboot.common.TimeConstants;
 import com.example.firstspringboot.dto.PlayReportDTO;
 import com.example.firstspringboot.dto.SongPlayHourDTO;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.entity.SongPlayEvent;
-import com.example.firstspringboot.event.SongPlayRecorded;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.mapper.SongPlayEventMapper;
@@ -112,7 +113,7 @@ public class SongPlayServiceImpl implements SongPlayService {
     }
 
     private static LocalDateTime localTime(long millis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), SongPlayRecorded.ZONE);
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), TimeConstants.ZONE);
     }
 
     @Override
@@ -150,7 +151,7 @@ public class SongPlayServiceImpl implements SongPlayService {
     }
 
     private void recordPlay(PlayReportDTO report, Long userId) {
-        LocalDateTime playedAt = LocalDateTime.now(SongPlayRecorded.ZONE).truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime playedAt = LocalDateTime.now(TimeConstants.ZONE).truncatedTo(ChronoUnit.SECONDS);
         SongPlayEvent event = new SongPlayEvent();
         event.setEventId(report.getEventId());
         event.setSongId(report.getSongId());

@@ -1,8 +1,8 @@
 package com.example.firstspringboot.service.impl;
 
+import com.example.firstspringboot.common.TimeConstants;
 import com.example.firstspringboot.dto.RankRebuildResultDTO;
 import com.example.firstspringboot.enums.SongRankType;
-import com.example.firstspringboot.event.SongPlayRecorded;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.mapper.AdminRankRebuildMapper;
 import com.example.firstspringboot.service.AdminRankRebuildService;
@@ -38,7 +38,7 @@ public class AdminRankRebuildServiceImpl implements AdminRankRebuildService {
 
     @Override
     public AdminRankRebuildVO getStatus(LocalDate day) {
-        LocalDate target = day != null ? day : LocalDate.now(SongPlayRecorded.ZONE).minusDays(1);
+        LocalDate target = day != null ? day : LocalDate.now(TimeConstants.ZONE).minusDays(1);
         validateDate(target);
         return toResult(target, adminRankRebuildMapper.find(target));
     }

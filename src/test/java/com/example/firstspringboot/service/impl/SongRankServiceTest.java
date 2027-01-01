@@ -1,7 +1,7 @@
 package com.example.firstspringboot.service.impl;
 
+import com.example.firstspringboot.common.SongPlayRecorded;
 import com.example.firstspringboot.enums.SongRankType;
-import com.example.firstspringboot.event.SongPlayRecorded;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;

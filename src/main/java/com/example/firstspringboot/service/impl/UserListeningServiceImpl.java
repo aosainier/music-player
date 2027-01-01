@@ -1,7 +1,7 @@
 package com.example.firstspringboot.service.impl;
 
+import com.example.firstspringboot.common.TimeConstants;
 import com.example.firstspringboot.dto.AnnualListeningRowDTO;
-import com.example.firstspringboot.event.SongPlayRecorded;
 import com.example.firstspringboot.mapper.AnnualListeningMapper;
 import com.example.firstspringboot.mapper.AnnualReportMapper;
 import com.example.firstspringboot.mapper.SongPlayEventMapper;
@@ -162,13 +162,13 @@ public class UserListeningServiceImpl implements UserListeningService {
     }
 
     private static LocalDateTime now() {
-        return LocalDateTime.now(SongPlayRecorded.ZONE).truncatedTo(ChronoUnit.MILLIS);
+        return LocalDateTime.now(TimeConstants.ZONE).truncatedTo(ChronoUnit.MILLIS);
     }
 
     @Override
     public AnnualListeningStatsVO statistics(int year) {
         long userId = LoginUserContext.requireLoginId("请先登录");
-        validateYear(year, Year.now(SongPlayRecorded.ZONE).getValue());
+        validateYear(year, Year.now(TimeConstants.ZONE).getValue());
         return loadStatistics(userId, year);
     }
 
