@@ -68,21 +68,44 @@ public class Song {
      */
     private Long likeCount;
 
-    /** 历史曲库允许没有创作者归属。 */
+    /**
+     * 创作者ID，历史曲库中的歌曲可为空
+     */
     private Long creatorId;
 
+    /**
+     * 审核状态
+     */
     private SongAuditStatus auditStatus;
 
+    /**
+     * 发布状态
+     */
     private SongPublishStatus publishStatus;
 
+    /**
+     * 封禁状态
+     */
     private SongModerationStatus moderationStatus = SongModerationStatus.NORMAL;
 
+    /**
+     * 审核备注
+     */
     private String auditRemark;
 
+    /**
+     * 封禁原因
+     */
     private String banReason;
 
+    /**
+     * 封禁时间
+     */
     private LocalDateTime bannedAt;
 
+    /**
+     * 执行封禁的管理员ID
+     */
     private Long bannedBy;
 
     /**

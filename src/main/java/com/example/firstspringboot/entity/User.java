@@ -82,6 +82,9 @@ public class User {
      */
     private Integer status;
 
+    /**
+     * 用户角色
+     */
     private UserRole role;
 
     /**
