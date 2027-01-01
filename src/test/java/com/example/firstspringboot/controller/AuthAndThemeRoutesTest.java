@@ -1,6 +1,8 @@
 package com.example.firstspringboot.controller;
 
 import com.example.firstspringboot.dto.UserThemePlaylistCreateDTO;
+import com.example.firstspringboot.exception.CaptchaRequiredException;
+import com.example.firstspringboot.exception.GlobalExceptionHandler;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.CaptchaService;
 import com.example.firstspringboot.service.EmailBindService;
@@ -25,6 +27,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -87,6 +90,21 @@ class AuthAndThemeRoutesTest {
         verify(users).register(argThat(dto -> "listener".equals(dto.getUsername())));
         verify(users).login(argThat(dto -> "listener".equals(dto.getUsername())));
         verify(users).logout();
+    }
+
+    @Test
+    void loginRequiringCaptchaKeepsBusinessCodeAndMessage() throws Exception {
+        when(users.login(any())).thenThrow(new CaptchaRequiredException("请填写图形验证码"));
+        MockMvc loginMvc = MockMvcBuilders.standaloneSetup(authController)
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+
+        loginMvc.perform(post("/user/login").contentType(APPLICATION_JSON).content("""
+                        {"username":"listener","password":"sample123"}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value(460))
+                .andExpect(jsonPath("$.message").value("请填写图形验证码"));
     }
 
     @Test

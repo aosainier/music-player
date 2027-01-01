@@ -2,8 +2,12 @@ package com.example.firstspringboot.exception;
 
 import com.example.firstspringboot.common.Result;
 
-/** 可展示的业务错误，状态码与提示文案分离。 */
+/**
+ * 可向用户展示的业务异常，前端通过业务错误码区分处理方式。
+ */
 public class BusinessException extends RuntimeException {
+
+    /** 响应体中的业务错误码 */
     private final int code;
 
     public BusinessException(String message) {

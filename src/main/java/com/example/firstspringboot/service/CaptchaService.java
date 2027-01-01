@@ -1,5 +1,8 @@
 package com.example.firstspringboot.service;
 
+import com.example.firstspringboot.exception.BusinessException;
+import com.example.firstspringboot.exception.CaptchaRequiredException;
+
 import java.util.Map;
 
 /**
@@ -13,7 +16,8 @@ public interface CaptchaService {
     /**
      * 校验图形验证码（无论成败立即作废，防重放）
      *
-     * @throws CaptchaRequiredException 缺少验证码、验证码错误或已过期
+     * @throws CaptchaRequiredException 缺少验证码编号或验证码内容
+     * @throws BusinessException 验证码错误或已过期
      */
     void verify(String captchaId, String captchaCode);
 }

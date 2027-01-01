@@ -17,30 +17,25 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
- * 全局异常处理器
- *
- * 作用：
- * 捕获Controller、Service抛出的异常
- *
- * HTTP 状态码区分大类（401/400/200/500），body 里的 code 供前端细分解：
- * 前端现有 success 布尔判断不受影响
+ * 统一处理接口异常。业务异常保留 HTTP 200，前端通过响应体中的 success 和 code 判断结果。
+ * 参数错误、认证失败、权限不足和服务端错误分别返回 HTTP 400、401、403 和 500。
  */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-    /** 路径参数类型不正确、缺少必填请求参数均属于输入错误。 */
+
     @ExceptionHandler({
             MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class
     })
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Result<?> handleRequestParameterException(Exception e) {
+    public Result<Void> handleRequestParameter() {
         return Result.error(Result.CODE_BAD_REQUEST, "请求参数缺失或格式不正确");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Result<?> handleValidation(MethodArgumentNotValidException e) {
+    public Result<Void> handleValidation(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream()
                 .map(FieldError::getDefaultMessage)
                 .findFirst().orElse("请求参数不正确");
@@ -49,61 +44,55 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Result<?> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+    public Result<Void> handleMaxUploadSize() {
         return Result.error(Result.CODE_BAD_REQUEST, "上传文件大小超出限制");
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Result<?> handleUnreadable(HttpMessageNotReadableException e) {
+    public Result<Void> handleUnreadableBody() {
         return Result.error(Result.CODE_BAD_REQUEST, "请求参数格式不正确");
     }
 
     @ExceptionHandler(DataAccessException.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-    public Result<?> handleDatabase(DataAccessException e) {
+    public Result<Void> handleDatabase(DataAccessException e) {
         log.error("数据库操作失败", e);
         return Result.error(Result.CODE_ERROR, "操作失败，请稍后再试");
     }
 
-    @ExceptionHandler(CaptchaRequiredException.class)
-    public Result<?> handleCaptchaRequired(CaptchaRequiredException e) {
-        return Result.error(Result.CODE_CAPTCHA_REQUIRED, e.getMessage());
-    }
-
-    /** 处理未授权异常（HTTP 401，如 token 失效、Refresh Token 刷新失败）。 */
     @ExceptionHandler(UnauthorizedException.class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
-    public Result<?> handleUnauthorizedException(UnauthorizedException e) {
+    public Result<Void> handleUnauthorized(UnauthorizedException e) {
         return Result.error(Result.CODE_UNAUTHORIZED, e.getMessage());
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
-    public Result<Void> handleAccessDenied(AccessDeniedException e) {
+    public Result<Void> handleAccessDenied() {
         return Result.forbidden();
     }
 
-    /** 处理参数错误（HTTP 400，如歌词对齐缺少音频文件）。 */
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Result<?> handleIllegalArgumentException(IllegalArgumentException e) {
+    public Result<Void> handleIllegalArgument(IllegalArgumentException e) {
         return Result.error(Result.CODE_BAD_REQUEST, e.getMessage());
     }
 
-
-    /** 预期业务拒绝，兼容现有前端 success/code 判断。 */
     @ExceptionHandler(BusinessException.class)
-    public Result<?> handleBusinessException(BusinessException e) {
+    public Result<Void> handleBusiness(BusinessException e) {
         return Result.error(e.getCode(), e.getMessage());
     }
 
     /** 非预期错误只返回通用提示，详细原因留在服务端日志。 */
     @ExceptionHandler(Exception.class)
-    public Result<?> handleUnexpectedException(Exception e, HttpServletResponse response) {
+    public Result<Void> handleUnexpected(Exception e, HttpServletResponse response) {
         log.error("请求处理异常", e);
-        if (response.isCommitted()) return null;
+        if (response.isCommitted()) {
+            return null;
+        }
 
+        // 音频响应不能混入 JSON 错误信息。
         String contentType = response.getContentType();
         if (contentType != null && contentType.startsWith("audio/")) {
             response.resetBuffer();
