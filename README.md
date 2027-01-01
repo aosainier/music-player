@@ -60,13 +60,13 @@
 
 ## 核心亮点
 
-| 模块 | 工程实现 |
-| --- | --- |
-| **AI 同步歌词与版本管理** | MySQL 租约与 Execution Token 保护任务写回。可启用 MySQL Outbox 和 RabbitMQ 驱动多个 Python Worker，并追踪任务阶段。支持单行试听、用户纠错、人工审核和可追溯回滚。 |
-| **实时一起听歌** | 邀请码和链接加入房间，共享队列与聊天。WebSocket 广播带时间戳的播放状态，成员按心跳往返耗时校准进度。Redis 保存房间快照并跨实例转发，支持断线恢复与房主交接。 |
-| **有效播放、推荐与主题歌单** | 有效播放上报使用事件幂等和 5 分钟去重，提交后更新 Redis 多维榜单。每日推荐融合播放、收藏与 ItemCF，相似歌曲支持 BGE 语义匹配。自然语言解析语种、节奏、场景和情绪后，可将结果保存为私有歌单。 |
-| **MinIO 预签名直传与存储隔离** | 大音频经预签名 PUT 直传私有桶，服务端以 `statObject`、文件头魔数与 `jaudiotagger` 校验完整性；提交时按归属与 ETag 条件复制至隔离前缀 `songs/`，播放统一签发 15 分钟预签名 GET URL。 |
-| **多角色权限与风控审计闭环** | 支持 `USER` / `CREATOR` / `ADMIN` 动态路由与 RBAC 鉴权；将审核（`audit_status`）、作者主动上下架（`publish_status`）与违规封禁（`moderation_status`）解耦，封禁/解封与审核变更同事务落库 `audit_log`。通过 Web Locks 和数据库行锁协调多标签会话刷新。 |
+| 模块 | 工程实现 | 源码入口 |
+| --- | --- | --- |
+| **AI 同步歌词与版本管理** | MySQL 租约与 Execution Token 保护任务写回。可启用 MySQL Outbox 和 RabbitMQ 驱动多个 Python Worker，并追踪任务阶段。支持单行试听、用户纠错、人工审核和可追溯回滚。 | [任务执行](src/main/java/com/example/firstspringboot/service/impl/LyricGenerationServiceImpl.java) · [租约 SQL](src/main/resources/mapper/SongLyricJobMapper.xml) |
+| **实时一起听歌** | 邀请码和链接加入房间，共享队列与聊天。WebSocket 广播带时间戳的播放状态，成员按心跳往返耗时校准进度。Redis 保存房间快照并跨实例转发，支持断线恢复与房主交接。 | [房间状态](src/main/java/com/example/firstspringboot/service/impl/RoomServiceImpl.java) · [实时通信](src/main/java/com/example/firstspringboot/controller/RoomSocket.java) |
+| **有效播放、推荐与主题歌单** | 有效播放上报使用事件幂等和 5 分钟去重，提交后更新 Redis 多维榜单。每日推荐融合播放、收藏与 ItemCF，相似歌曲支持 BGE 语义匹配。自然语言解析语种、节奏、场景和情绪后，可将结果保存为私有歌单。 | [播放统计](src/main/java/com/example/firstspringboot/service/impl/SongPlayServiceImpl.java) · [推荐](src/main/java/com/example/firstspringboot/service/impl/SongRecommendationServiceImpl.java) |
+| **MinIO 预签名直传与存储隔离** | 大音频经预签名 PUT 直传私有桶，服务端以 `statObject`、文件头魔数与 `jaudiotagger` 校验完整性；提交时按归属与 ETag 条件复制至隔离前缀 `songs/`，播放统一签发 15 分钟预签名 GET URL。 | [上传校验](src/main/java/com/example/firstspringboot/service/impl/FileUploadRecordServiceImpl.java) · [过期清理](src/main/java/com/example/firstspringboot/task/FileUploadCleanupTask.java) |
+| **多角色权限与风控审计闭环** | 支持 `USER` / `CREATOR` / `ADMIN` 动态路由与 RBAC 鉴权；将审核（`audit_status`）、作者主动上下架（`publish_status`）与违规封禁（`moderation_status`）解耦，封禁/解封与审核变更同事务落库 `audit_log`。通过 Web Locks 和数据库行锁协调多标签会话刷新。 | [会话管理](src/main/java/com/example/firstspringboot/service/impl/AuthSessionServiceImpl.java) · [审核事务](src/main/java/com/example/firstspringboot/service/impl/AdminSongAuditServiceImpl.java) |
 
 
 ---
@@ -91,7 +91,9 @@ flowchart LR
   Core --> Media["FFmpeg / faster-whisper"]
 ```
 
-Controller 负责参数校验，Service 划分业务与事务边界，MySQL 持久化曲库、会话、上传记录、审计日志与歌词任务，Redis 提供热点缓存、验证码、限流、防刷去重与 ZSet 榜单，MinIO 将公开读桶（封面/头像）与私有音频桶物理隔离。
+Controller 接收请求并校验参数，Service 组织业务与事务。[Mapper 接口](src/main/java/com/example/firstspringboot/mapper)使用 MyBatis-Plus 处理基础读写，自定义 SQL 集中在 [XML 映射目录](src/main/resources/mapper)。
+
+MySQL 持久化曲库、会话、上传记录、审计日志与歌词任务，Redis 提供热点缓存、验证码、限流、防刷去重与 ZSet 榜单，MinIO 将公开读桶（封面/头像）与私有音频桶物理隔离。
 
 <details>
 <summary>展开核心业务时序图（上传审核播放 / 举报封禁恢复）</summary>
@@ -197,7 +199,7 @@ erDiagram
 
 50/100 并发共 24 轮测试的分组结果、故障回源验证与排行榜基线见 [音乐平台核心接口压测报告](docs/benchmark/README.md)。
 
-在隔离 MySQL 8.0.36 和 RabbitMQ 4.1 上，8 项歌词任务集成测试全部通过。租约接管用例使用可控时钟及固定 LRC，同一任务投递两次，最终提交一次。旧令牌写回影响 0 行，公开接口保留新 Worker 的歌词。
+[歌词任务集成测试](src/test/java/com/example/firstspringboot/LyricJobDatabaseTest.java)曾在隔离的 MySQL 8.0.36 和 RabbitMQ 4.1 环境中通过全部 8 项用例。租约接管用例使用可控时钟及固定 LRC，同一任务投递两次，最终提交一次。旧令牌写回影响 0 行，公开接口保留新 Worker 的歌词。
 
 ---
 
@@ -218,7 +220,7 @@ music-player/
 ├── alignment-service/      # 音频预处理与 faster-whisper 时间轴对齐实现
 ├── recommendation/         # ItemCF、BGE 索引与主题搜索服务
 ├── docs/benchmark/         # k6 压测脚本与完整压测报告
-└── docker-compose*.yml     # MinIO 与可选 RabbitMQ 编排
+└── docker-compose*.yml     # 应用、数据库、缓存、对象存储与可选消息队列编排
 ```
 
 ---

@@ -192,7 +192,7 @@ $items = 1..1000 | ForEach-Object { "$_ $_" }
 
 ## 3. 年度报告快照（服务层基准）
 
-[实测记录](annual/results.json)来自 Windows 本机，16 个逻辑处理器，Java 17.0.12、MySQL 8.0.36、HikariCP 单连接。计时包括 `AnnualReportService.report`、事务与 MyBatis，不含 HTTP、AI 和浏览器耗时。
+[实测记录](annual/results.json)来自 Windows 本机，16 个逻辑处理器，Java 17.0.12、MySQL 8.0.36、HikariCP 单连接。计时包括当时的 `AnnualReportService.report`、事务与 MyBatis，不含 HTTP、AI 和浏览器耗时。[复测程序](annual/AnnualBenchmark.java)现调用合并后的 `UserListeningService.annualReport`。
 
 [测试数据](annual/fixture.sql)包含 60 首歌和 48,313 条有效播放事件。11 位用户每天各播放 12 次，覆盖 2024 年全部 366 天，另设跨年会话与新账号。导入后执行 `ANALYZE TABLE`。未刷新表统计信息的初次运行超过 180 秒，未计入以下样本。
 
