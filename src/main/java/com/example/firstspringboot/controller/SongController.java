@@ -1,9 +1,9 @@
 package com.example.firstspringboot.controller;
 
 import com.example.firstspringboot.common.Result;
+import com.example.firstspringboot.dto.SongCoverDTO;
 import com.example.firstspringboot.dto.SongLikeDTO;
 import com.example.firstspringboot.service.SongService;
-import com.example.firstspringboot.vo.SongCoverVO;
 import com.example.firstspringboot.vo.SongLikeVO;
 import com.example.firstspringboot.vo.SongPlayUrlVO;
 import com.example.firstspringboot.vo.SongVO;
@@ -74,7 +74,7 @@ public class SongController {
     /** 只负责将封面结果转换成 302、图片或 404 HTTP 响应。 */
     @GetMapping("/{id}/cover")
     public ResponseEntity<byte[]> cover(@PathVariable("id") Long id) throws IOException {
-        SongCoverVO cover = songService.getCover(id);
+        SongCoverDTO cover = songService.getCover(id);
         if (cover == null) {
             return ResponseEntity.notFound().build();
         }

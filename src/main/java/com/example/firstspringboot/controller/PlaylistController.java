@@ -5,7 +5,6 @@ import com.example.firstspringboot.dto.UserThemePlaylistCreateDTO;
 import com.example.firstspringboot.service.PlaylistService;
 import com.example.firstspringboot.vo.PlaylistDetailVO;
 import com.example.firstspringboot.vo.PlaylistVO;
-import com.example.firstspringboot.vo.UserThemePlaylistDetailVO;
 import com.example.firstspringboot.vo.UserThemePlaylistVO;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
@@ -35,7 +34,7 @@ public class PlaylistController {
     }
 
     @PostMapping("/user/theme-playlists")
-    public Result<UserThemePlaylistDetailVO> createThemePlaylist(@Valid @RequestBody UserThemePlaylistCreateDTO request) {
+    public Result<UserThemePlaylistVO> createThemePlaylist(@Valid @RequestBody UserThemePlaylistCreateDTO request) {
         return Result.success(playlistService.createThemePlaylist(request));
     }
 
@@ -45,7 +44,7 @@ public class PlaylistController {
     }
 
     @GetMapping("/user/theme-playlists/{id}")
-    public Result<UserThemePlaylistDetailVO> themePlaylistDetail(@PathVariable Long id) {
+    public Result<UserThemePlaylistVO> themePlaylistDetail(@PathVariable Long id) {
         return Result.success(playlistService.themePlaylistDetail(id));
     }
 }

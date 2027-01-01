@@ -7,7 +7,6 @@ import com.example.firstspringboot.service.AccountRoleCache;
 import com.example.firstspringboot.service.AuthSessionService;
 import com.example.firstspringboot.service.CreatorSongService;
 import com.example.firstspringboot.vo.CreatorStatsOverviewVO;
-import com.example.firstspringboot.vo.SongDailyTrendPointVO;
 import com.example.firstspringboot.vo.SongPlayTrendVO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -90,12 +89,12 @@ class CreatorStatsControllerTest {
                 .thenReturn(new CreatorStatsOverviewVO(3L, 1280L, 64L, 95L));
         when(creatorSongService.songTrend(7L, 7))
                 .thenReturn(new SongPlayTrendVO(7L, "夜航船", 7, 18L, List.of(
-                        new SongDailyTrendPointVO(LocalDate.of(2026, 12, 13), 0L),
-                        new SongDailyTrendPointVO(LocalDate.of(2026, 12, 14), 12L)
+                        new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 12, 13), 0L),
+                        new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 12, 14), 12L)
                 )));
         when(creatorSongService.songTrend(7L, 30))
                 .thenReturn(new SongPlayTrendVO(7L, "夜航船", 30, 18L, List.of(
-                        new SongDailyTrendPointVO(LocalDate.of(2026, 11, 20), 4L)
+                        new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 11, 20), 4L)
                 )));
 
         mvc.perform(get("/creator/stats/overview")

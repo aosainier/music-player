@@ -1,14 +1,14 @@
 package com.example.firstspringboot.vo;
 
-import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
+/**
+ * 按失败原因汇总的歌词任务数量
+ */
 @Data
-@NoArgsConstructor
-@AllArgsConstructor
 public class LyricFailureCountVO {
 
     private String reason;
+
     private long count;
 }

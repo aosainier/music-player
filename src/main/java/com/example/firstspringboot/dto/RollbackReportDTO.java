@@ -1,18 +1,22 @@
-package com.example.firstspringboot.vo;
+package com.example.firstspringboot.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * 历史资源迁移回滚结果
+ */
 @Data
-@NoArgsConstructor
 @AllArgsConstructor
-public class RollbackReportVO {
+public class RollbackReportDTO {
 
     private int totalEntries;
+
     private int restored;
+
     private int skipped;
+
     private List<String> errors;
 }

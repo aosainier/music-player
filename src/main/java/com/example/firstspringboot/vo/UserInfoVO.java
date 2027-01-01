@@ -11,16 +11,24 @@ import java.time.LocalDate;
 @Data
 public class UserInfoVO {
 
-    /** 是否已记录邮箱；不代表已验证邮箱控制权 */
+    /**
+     * 是否已记录邮箱，不代表已验证邮箱控制权
+     */
     private boolean emailBound;
 
-    /** 是否已绑定手机号 */
+    /**
+     * 是否已绑定手机号
+     */
     private boolean phoneBound;
 
-    /** 手机号只返回脱敏展示值 */
+    /**
+     * 手机号只返回脱敏展示值
+     */
     private String maskedPhone;
 
-    /** 仅供展示的脱敏邮箱，不返回完整地址 */
+    /**
+     * 仅供展示的脱敏邮箱，不返回完整地址
+     */
     private String maskedEmail;
 
     /**

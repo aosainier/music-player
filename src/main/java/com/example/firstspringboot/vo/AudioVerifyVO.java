@@ -14,9 +14,17 @@ import lombok.NoArgsConstructor;
 public class AudioVerifyVO {
 
     private Long recordId;
+
     private String bucket;
+
     private String objectKey;
+
+    /**
+     * 服务端读取的文件大小（字节）
+     */
     private long actualSize;
+
     private String etag;
+
     private FileUploadStatus status;
 }

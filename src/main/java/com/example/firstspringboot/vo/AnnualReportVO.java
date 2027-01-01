@@ -5,7 +5,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/** 年度报告页面，画像在快照事务提交后生成。 */
+/**
+ * 年度报告页面，画像在快照事务提交后生成。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

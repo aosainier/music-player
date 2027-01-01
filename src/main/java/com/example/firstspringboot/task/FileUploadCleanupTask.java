@@ -8,9 +8,9 @@ import com.example.firstspringboot.enums.FileUploadType;
 import com.example.firstspringboot.mapper.FileUploadRecordMapper;
 import com.example.firstspringboot.service.StorageService;
 import com.example.firstspringboot.utils.StorageFileUtil;
-import com.example.firstspringboot.vo.FileUploadCleanupVO;
 import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
+import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -44,7 +44,7 @@ public class FileUploadCleanupTask {
 
     @Scheduled(fixedDelayString = "${minio.cleanup-interval-ms:600000}")
     @Transactional
-    public FileUploadCleanupVO cleanExpiredUploads() {
+    public CleanupResult cleanExpiredUploads() {
         LocalDateTime now = LocalDateTime.now(clock);
         int markedExpired = fileUploadRecordMapper.update(null, new LambdaUpdateWrapper<FileUploadRecord>()
                 .eq(FileUploadRecord::getFileType, FileUploadType.AUDIO)
@@ -103,7 +103,7 @@ public class FileUploadCleanupTask {
         if (markedExpired > 0 || cleaned > 0 || failed > 0) {
             log.info("临时上传清理完成：标记过期={}，清理成功={}，清理失败={}", markedExpired, cleaned, failed);
         }
-        return new FileUploadCleanupVO(markedExpired, cleaned, failed, List.copyOf(failureReasons));
+        return new CleanupResult(markedExpired, cleaned, failed, List.copyOf(failureReasons));
     }
 
     private static boolean canCleanBoundTemp(FileUploadRecord record, LocalDateTime now) {
@@ -115,5 +115,21 @@ public class FileUploadCleanupTask {
 
     private static boolean isTemporaryKey(String key) {
         return key != null && key.startsWith(StorageFileUtil.TEMP_AUDIO_PREFIX);
+    }
+
+    /**
+     * 本轮上传清理的统计结果
+     */
+    @Data
+    @AllArgsConstructor
+    public static class CleanupResult {
+
+        private int markedExpired;
+
+        private int cleaned;
+
+        private int failed;
+
+        private List<String> failureReasons;
     }
 }

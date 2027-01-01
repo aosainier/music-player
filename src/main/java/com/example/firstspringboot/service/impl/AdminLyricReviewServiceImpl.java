@@ -125,21 +125,21 @@ public class AdminLyricReviewServiceImpl implements AdminLyricReviewService {
             double lyricOffset = storedLyric != null && storedLyric.getLyricOffset() != null
                     ? storedLyric.getLyricOffset() : 0.0;
             String previewUrl = song == null ? null : audioPreviewUrlResolver.resolve(song.getId(), song.getUrl());
-            return new AdminLyricReviewVO(
-                    job.getId(),
-                    job.getSongId(),
-                    song == null ? null : song.getName(),
-                    song == null ? null : song.getArtist(),
-                    song == null ? null : song.getCover(),
-                    previewUrl,
-                    job.getAudioVersion(),
-                    job.getStatus(),
-                    job.getAttempts(),
-                    referenceText,
-                    lrcContent,
-                    lyricOffset,
-                    reviewRevision(job, storedLyric)
-            );
+            AdminLyricReviewVO vo = new AdminLyricReviewVO();
+            vo.setJobId(job.getId());
+            vo.setSongId(job.getSongId());
+            vo.setSongName(song == null ? null : song.getName());
+            vo.setArtist(song == null ? null : song.getArtist());
+            vo.setCover(song == null ? null : song.getCover());
+            vo.setPreviewUrl(previewUrl);
+            vo.setAudioVersion(job.getAudioVersion());
+            vo.setStatus(job.getStatus());
+            vo.setAttempts(job.getAttempts());
+            vo.setReferenceText(referenceText);
+            vo.setLrcContent(lrcContent);
+            vo.setLyricOffset(lyricOffset);
+            vo.setBaseRevision(reviewRevision(job, storedLyric));
+            return vo;
         }).toList();
 
         return new PageVO<>(page, pageSize, total, items);

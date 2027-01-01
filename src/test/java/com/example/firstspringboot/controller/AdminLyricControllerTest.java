@@ -89,7 +89,7 @@ class AdminLyricControllerTest {
         AdminLyricReviewVO item = new AdminLyricReviewVO(
                 101L, 10L, "晴天", "歌手", "https://cdn/cover.jpg",
                 "https://cdn/preview.mp3", "ver1", "review", 2,
-                "参考词", "[00:01.00]草稿歌词", 0.0);
+                "参考词", "[00:01.00]草稿歌词", 0.0, null);
         when(adminLyricReviewService.listReviewQueue(1, 20))
                 .thenReturn(new PageVO<>(1, 20, 1, List.of(item)));
         when(adminLyricReviewService.approve(10L, null))

@@ -3,7 +3,6 @@ package com.example.firstspringboot.service;
 import com.example.firstspringboot.dto.UserThemePlaylistCreateDTO;
 import com.example.firstspringboot.vo.PlaylistDetailVO;
 import com.example.firstspringboot.vo.PlaylistVO;
-import com.example.firstspringboot.vo.UserThemePlaylistDetailVO;
 import com.example.firstspringboot.vo.UserThemePlaylistVO;
 
 import java.util.List;
@@ -15,9 +14,9 @@ public interface PlaylistService {
 
     PlaylistDetailVO detail(Long id);
 
-    UserThemePlaylistDetailVO createThemePlaylist(UserThemePlaylistCreateDTO request);
+    UserThemePlaylistVO createThemePlaylist(UserThemePlaylistCreateDTO request);
 
     List<UserThemePlaylistVO> listThemePlaylists();
 
-    UserThemePlaylistDetailVO themePlaylistDetail(Long id);
+    UserThemePlaylistVO themePlaylistDetail(Long id);
 }

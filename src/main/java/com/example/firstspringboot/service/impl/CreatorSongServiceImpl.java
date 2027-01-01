@@ -39,7 +39,6 @@ import com.example.firstspringboot.utils.AudioUrlUtil;
 import com.example.firstspringboot.vo.CreatorSongVO;
 import com.example.firstspringboot.vo.CreatorStatsOverviewVO;
 import com.example.firstspringboot.vo.PageVO;
-import com.example.firstspringboot.vo.SongDailyTrendPointVO;
 import com.example.firstspringboot.vo.SongPlayTrendVO;
 import jakarta.annotation.Resource;
 import org.springframework.security.access.AccessDeniedException;
@@ -368,10 +367,10 @@ public class CreatorSongServiceImpl implements CreatorSongService {
             }
         }
 
-        List<SongDailyTrendPointVO> trend = new ArrayList<>(days);
+        List<SongPlayTrendVO.TrendPoint> trend = new ArrayList<>(days);
         for (int i = 0; i < days; i++) {
             LocalDate date = startDate.plusDays(i);
-            trend.add(new SongDailyTrendPointVO(date, playsByDate.getOrDefault(date, 0L)));
+            trend.add(new SongPlayTrendVO.TrendPoint(date, playsByDate.getOrDefault(date, 0L)));
         }
 
         long likeCount = songLikeMapper.countBySongId(songId);

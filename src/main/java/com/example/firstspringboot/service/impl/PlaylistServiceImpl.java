@@ -19,7 +19,6 @@ import com.example.firstspringboot.utils.SongVisibilityUtil;
 import com.example.firstspringboot.vo.PlaylistDetailVO;
 import com.example.firstspringboot.vo.PlaylistVO;
 import com.example.firstspringboot.vo.SongVO;
-import com.example.firstspringboot.vo.UserThemePlaylistDetailVO;
 import com.example.firstspringboot.vo.UserThemePlaylistVO;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
@@ -108,7 +107,7 @@ public class PlaylistServiceImpl implements PlaylistService {
 
     @Transactional
     @Override
-    public UserThemePlaylistDetailVO createThemePlaylist(UserThemePlaylistCreateDTO request) {
+    public UserThemePlaylistVO createThemePlaylist(UserThemePlaylistCreateDTO request) {
         Long userId = LoginUserContext.requireLoginId("请先登录");
 
         List<Long> songIds = request.getSongIds().stream().distinct().toList();
@@ -142,7 +141,7 @@ public class PlaylistServiceImpl implements PlaylistService {
 
     @Transactional(readOnly = true)
     @Override
-    public UserThemePlaylistDetailVO themePlaylistDetail(Long id) {
+    public UserThemePlaylistVO themePlaylistDetail(Long id) {
         Long userId = LoginUserContext.requireLoginId("请先登录");
         UserThemePlaylist playlist = userThemePlaylistMapper.selectOne(new LambdaQueryWrapper<UserThemePlaylist>()
                 .eq(UserThemePlaylist::getUserId, userId)
@@ -171,11 +170,11 @@ public class PlaylistServiceImpl implements PlaylistService {
                 .collect(Collectors.toMap(Song::getId, Function.identity()));
     }
 
-    private UserThemePlaylistDetailVO toDetail(UserThemePlaylist playlist, List<Long> songIds,
-                                                Map<Long, Song> songMap) {
+    private UserThemePlaylistVO toDetail(UserThemePlaylist playlist, List<Long> songIds,
+                                         Map<Long, Song> songMap) {
         List<SongVO> visible = songIds.stream().filter(songMap::containsKey)
                 .map(songMap::get).map(SongVO::from).toList();
-        return new UserThemePlaylistDetailVO(playlist.getId(), playlist.getTitle(),
+        return new UserThemePlaylistVO(playlist.getId(), playlist.getTitle(),
                 playlist.getQueryText(), visible.size(), playlist.getCreatedAt(), visible);
     }
 }

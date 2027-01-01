@@ -34,12 +34,6 @@ public class LyricVO {
      */
     private String status = "unavailable";
 
-    public LyricVO(Long songId, String lrc, Double lyricOffset) {
-        this.songId = songId;
-        this.lrc = lrc;
-        this.lyricOffset = lyricOffset;
-    }
-
     public LyricVO(Long songId, String lrc) {
         this.songId = songId;
         this.lrc = lrc;

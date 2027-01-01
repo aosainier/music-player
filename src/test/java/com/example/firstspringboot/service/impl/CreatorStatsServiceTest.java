@@ -7,7 +7,6 @@ import com.example.firstspringboot.mapper.SongLikeMapper;
 import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.mapper.SongPlayDailyStatsMapper;
 import com.example.firstspringboot.vo.CreatorStatsOverviewVO;
-import com.example.firstspringboot.vo.SongDailyTrendPointVO;
 import com.example.firstspringboot.vo.SongPlayTrendVO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,13 +108,13 @@ class CreatorStatsServiceTest {
         assertEquals(7, result.getDays());
         assertEquals(18L, result.getLikeCount());
         assertEquals(List.of(
-                new SongDailyTrendPointVO(LocalDate.of(2026, 12, 13), 0L),
-                new SongDailyTrendPointVO(LocalDate.of(2026, 12, 14), 12L),
-                new SongDailyTrendPointVO(LocalDate.of(2026, 12, 15), 0L),
-                new SongDailyTrendPointVO(LocalDate.of(2026, 12, 16), 0L),
-                new SongDailyTrendPointVO(LocalDate.of(2026, 12, 17), 0L),
-                new SongDailyTrendPointVO(LocalDate.of(2026, 12, 18), 0L),
-                new SongDailyTrendPointVO(LocalDate.of(2026, 12, 19), 5L)
+                new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 12, 13), 0L),
+                new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 12, 14), 12L),
+                new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 12, 15), 0L),
+                new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 12, 16), 0L),
+                new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 12, 17), 0L),
+                new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 12, 18), 0L),
+                new SongPlayTrendVO.TrendPoint(LocalDate.of(2026, 12, 19), 5L)
         ), result.getTrend());
     }
 

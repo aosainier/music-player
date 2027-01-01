@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.firstspringboot.config.MinioProperties;
 import com.example.firstspringboot.dto.MigrationMappingEntryDTO;
 import com.example.firstspringboot.dto.MigrationOptionsDTO;
+import com.example.firstspringboot.dto.MigrationReportDTO;
+import com.example.firstspringboot.dto.RollbackReportDTO;
 import com.example.firstspringboot.dto.StorageObjectStatDTO;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.entity.User;
@@ -13,8 +15,6 @@ import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.service.StorageMigrationService;
 import com.example.firstspringboot.service.StorageService;
 import com.example.firstspringboot.utils.AudioUrlUtil;
-import com.example.firstspringboot.vo.MigrationReportVO;
-import com.example.firstspringboot.vo.RollbackReportVO;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
@@ -69,7 +69,7 @@ public class StorageMigrationServiceImpl implements StorageMigrationService {
     private ObjectMapper objectMapper;
 
     @Override
-    public MigrationReportVO migrateLegacyAssets(MigrationOptionsDTO options) throws IOException {
+    public MigrationReportDTO migrateLegacyAssets(MigrationOptionsDTO options) throws IOException {
         Path uploadsRoot = options.getUploadsRoot().toAbsolutePath().normalize();
         if (options.getManifestOutputPath() == null) {
             throw new IllegalArgumentException("必须指定新的回滚清单路径");
@@ -110,12 +110,12 @@ public class StorageMigrationServiceImpl implements StorageMigrationService {
             }
         }
 
-        return new MigrationReportVO(avatarsMigrated, coversMigrated, audiosMigrated, manifest.size(),
+        return new MigrationReportDTO(avatarsMigrated, coversMigrated, audiosMigrated, manifest.size(),
                 List.copyOf(errors));
     }
 
     @Override
-    public RollbackReportVO rollback(Path manifestPath) throws IOException {
+    public RollbackReportDTO rollback(Path manifestPath) throws IOException {
         List<MigrationMappingEntryDTO> entries = objectMapper.readValue(
                 manifestPath.toFile(), new TypeReference<>() {});
         int restored = 0;
@@ -134,7 +134,7 @@ public class StorageMigrationServiceImpl implements StorageMigrationService {
                 errors.add(entry.getEntityType() + "#" + entry.getEntityId() + ": " + e.getMessage());
             }
         }
-        return new RollbackReportVO(entries.size(), restored, skipped, List.copyOf(errors));
+        return new RollbackReportDTO(entries.size(), restored, skipped, List.copyOf(errors));
     }
 
     private int updateReference(MigrationMappingEntryDTO entry, String expected, String replacement) {

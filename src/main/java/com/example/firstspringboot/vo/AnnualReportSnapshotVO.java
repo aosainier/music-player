@@ -2,21 +2,31 @@ package com.example.firstspringboot.vo;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import java.time.LocalDateTime;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
+/**
+ * 年度报告快照，预览与已保存的报告共用同一结构
+ */
 @Data
 @NoArgsConstructor
 public class AnnualReportSnapshotVO {
 
     private int year;
+
     private int version;
+
     private Mode mode;
+
     private LocalDateTime generatedAt;
+
     private boolean empty;
+
     private AnnualListeningStatsVO stats;
 
+    // 保留构造参数映射，让读取快照时能识别缺失字段并触发重建。
     @JsonCreator
     public AnnualReportSnapshotVO(
             @JsonProperty("year") int year,

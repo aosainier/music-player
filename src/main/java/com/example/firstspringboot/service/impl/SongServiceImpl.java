@@ -6,6 +6,7 @@ import com.example.firstspringboot.config.LyricProperties;
 import com.example.firstspringboot.config.MinioProperties;
 import com.example.firstspringboot.dto.CoverImageDTO;
 import com.example.firstspringboot.dto.MinioLocationDTO;
+import com.example.firstspringboot.dto.SongCoverDTO;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.entity.SongLike;
 import com.example.firstspringboot.exception.BusinessException;
@@ -18,7 +19,6 @@ import com.example.firstspringboot.service.StorageService;
 import com.example.firstspringboot.utils.AudioUrlUtil;
 import com.example.firstspringboot.utils.Id3Util;
 import com.example.firstspringboot.utils.SongVisibilityUtil;
-import com.example.firstspringboot.vo.SongCoverVO;
 import com.example.firstspringboot.vo.SongLikeVO;
 import com.example.firstspringboot.vo.SongPlayUrlVO;
 import com.example.firstspringboot.vo.SongVO;
@@ -236,13 +236,13 @@ public class SongServiceImpl implements SongService {
      * 封面：手动配置的 cover 字段 302 优先 → 落盘缓存 → 读 mp3 内嵌 APIC 提取并缓存 → 404（前端回退默认图）
      */
     @Override
-    public SongCoverVO getCover(Long id) throws IOException {
+    public SongCoverDTO getCover(Long id) throws IOException {
         Song song = songMapper.selectById(id);
         if (song == null) {
             return null;
         }
         if (song.getCover() != null && !song.getCover().isBlank()) {
-            SongCoverVO result = new SongCoverVO();
+            SongCoverDTO result = new SongCoverDTO();
             result.setRedirectUrl(song.getCover());
             return result;
         }
@@ -281,8 +281,8 @@ public class SongServiceImpl implements SongService {
         return f.exists() ? f : null;
     }
 
-    private SongCoverVO imageResult(byte[] data, String extension) {
-        SongCoverVO result = new SongCoverVO();
+    private SongCoverDTO imageResult(byte[] data, String extension) {
+        SongCoverDTO result = new SongCoverDTO();
         result.setData(data);
         result.setExtension(extension);
         return result;

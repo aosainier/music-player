@@ -368,26 +368,26 @@ public class ContentReportServiceImpl implements ContentReportService {
                     summary = comment.getContent();
                 }
             }
-            return new AdminReportVO(
-                    report.getId(),
-                    report.getReporterId(),
-                    reporter == null ? null : reporter.getUsername(),
-                    reporter == null ? null : reporter.getNickname(),
-                    report.getTargetType(),
-                    report.getTargetId(),
-                    summary,
-                    songPublishStatus,
-                    songModerationStatus,
-                    report.getReason(),
-                    report.getStatus(),
-                    report.getHandlerId(),
-                    handler == null ? null : handler.getUsername(),
-                    handler == null ? null : handler.getNickname(),
-                    report.getHandleRemark(),
-                    report.getCreatedAt(),
-                    report.getUpdatedAt(),
-                    report.getTargetEvidence()
-            );
+            AdminReportVO vo = new AdminReportVO();
+            vo.setId(report.getId());
+            vo.setReporterId(report.getReporterId());
+            vo.setReporterUsername(reporter == null ? null : reporter.getUsername());
+            vo.setReporterNickname(reporter == null ? null : reporter.getNickname());
+            vo.setTargetType(report.getTargetType());
+            vo.setTargetId(report.getTargetId());
+            vo.setTargetSummary(summary);
+            vo.setTargetSongPublishStatus(songPublishStatus);
+            vo.setTargetSongModerationStatus(songModerationStatus);
+            vo.setReason(report.getReason());
+            vo.setStatus(report.getStatus());
+            vo.setHandlerId(report.getHandlerId());
+            vo.setHandlerUsername(handler == null ? null : handler.getUsername());
+            vo.setHandlerNickname(handler == null ? null : handler.getNickname());
+            vo.setHandleRemark(report.getHandleRemark());
+            vo.setCreatedAt(report.getCreatedAt());
+            vo.setUpdatedAt(report.getUpdatedAt());
+            vo.setEvidence(report.getTargetEvidence());
+            return vo;
         }).toList();
     }
 

@@ -13,8 +13,15 @@ import lombok.NoArgsConstructor;
 public class FileUploadVO {
 
     private String url;
+
     private String bucket;
+
     private String objectKey;
+
     private String contentType;
+
+    /**
+     * 文件大小（字节）
+     */
     private long size;
 }

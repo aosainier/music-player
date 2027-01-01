@@ -10,8 +10,8 @@ import com.example.firstspringboot.service.PlaylistService;
 import com.example.firstspringboot.service.SongRecommendationService;
 import com.example.firstspringboot.service.UserService;
 import com.example.firstspringboot.vo.RefreshTokenVO;
+import com.example.firstspringboot.vo.SongVO;
 import com.example.firstspringboot.vo.ThemeSearchVO;
-import com.example.firstspringboot.vo.UserThemePlaylistDetailVO;
 import com.example.firstspringboot.vo.UserThemePlaylistVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -197,24 +197,35 @@ class AuthAndThemeRoutesTest {
     @Test
     void themePlaylistSupportsCreateListAndDetail() throws Exception {
         var request = new UserThemePlaylistCreateDTO("mix", "night", List.of(7L, 3L));
-        var detail = new UserThemePlaylistDetailVO(42L, "mix", "night", 2, null, List.of());
-        when(playlistService.createThemePlaylist(request)).thenReturn(detail);
-        when(playlistService.listThemePlaylists()).thenReturn(List.of(new UserThemePlaylistVO(42L, "mix", "night", 2, null)));
-        when(playlistService.themePlaylistDetail(42L)).thenReturn(detail);
+        SongVO first = new SongVO();
+        first.setId(7L);
+        SongVO second = new SongVO();
+        second.setId(3L);
+        when(playlistService.createThemePlaylist(request))
+                .thenReturn(new UserThemePlaylistVO(42L, "mix", "night", 2, null, List.of(first, second)));
+        when(playlistService.listThemePlaylists())
+                .thenReturn(List.of(new UserThemePlaylistVO(42L, "mix", "night", 2, null, null)));
+        when(playlistService.themePlaylistDetail(42L))
+                .thenReturn(new UserThemePlaylistVO(42L, "mix", "night", 0, null, List.of()));
 
         mvc.perform(post("/user/theme-playlists").contentType(APPLICATION_JSON)
                         .content("""
                                 {"title":"mix","query":"night","songIds":[7,3]}
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(42));
+                .andExpect(jsonPath("$.data.id").value(42))
+                .andExpect(jsonPath("$.data.songs[0].id").value(7))
+                .andExpect(jsonPath("$.data.songs[1].id").value(3));
         mvc.perform(get("/user/theme-playlists"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].id").value(42));
+                .andExpect(jsonPath("$.data[0].id").value(42))
+                .andExpect(jsonPath("$.data[0].songs").doesNotHaveJsonPath());
         mvc.perform(get("/user/theme-playlists/42"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.title").value("mix"))
-                .andExpect(jsonPath("$.data.songCount").value(2));
+                .andExpect(jsonPath("$.data.songCount").value(0))
+                .andExpect(jsonPath("$.data.songs").isArray())
+                .andExpect(jsonPath("$.data.songs").isEmpty());
     }
 
     @Test
