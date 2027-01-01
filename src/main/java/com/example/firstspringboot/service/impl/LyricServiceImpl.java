@@ -161,7 +161,7 @@ public class LyricServiceImpl implements LyricService {
         if (name == null || name.isBlank()) {
             return new LyricVO(null, "");
         }
-        LambdaQueryWrapper<Song> query = SongVisibilityUtil.applyPublicFilter(new LambdaQueryWrapper<Song>())
+        LambdaQueryWrapper<Song> query = SongVisibilityUtil.publicQuery()
                 .eq(Song::getName, name.trim());
         if (artist != null && !artist.isBlank()) {
             query.eq(Song::getArtist, artist.trim());

@@ -1,8 +1,8 @@
 package com.example.firstspringboot.utils;
 
 import com.example.firstspringboot.dto.AudioPresignDTO;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
+import com.example.firstspringboot.dto.ValidatedAudioDTO;
+import com.example.firstspringboot.dto.ValidatedImageDTO;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -18,7 +18,7 @@ import java.util.UUID;
  * 上传文件统一校验工具：严格校验大小、MIME 类型和图片魔数，
  * 并生成不含用户输入路径片段的唯一对象键。
  */
-public class StorageFileValidator {
+public class StorageFileUtil {
 
     /** JPEG 文件头：FF D8 FF */
     private static final byte[] JPEG_MAGIC = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
@@ -27,7 +27,6 @@ public class StorageFileValidator {
 
     public static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     public static final long MAX_AUDIO_BYTES = 50L * 1024 * 1024;
-    public static final String MINIO_PREFIX = AudioUrlUtil.MINIO_PREFIX;
     public static final String TEMP_AUDIO_PREFIX = "tmp/";
     private static final String FINAL_AUDIO_PREFIX = "songs/";
 
@@ -57,7 +56,7 @@ public class StorageFileValidator {
             "wav", "audio/wav"
     );
 
-    private StorageFileValidator() {
+    private StorageFileUtil() {
     }
 
     /**
@@ -92,7 +91,7 @@ public class StorageFileValidator {
         return true;
     }
 
-    public static ValidatedImage validateImage(MultipartFile file) {
+    public static ValidatedImageDTO validateImage(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("请选择要上传的图片");
         }
@@ -131,10 +130,10 @@ public class StorageFileValidator {
         }
 
         String canonicalMime = CANONICAL_IMAGE_MIME.get(detectedExt);
-        return new ValidatedImage(bytes, detectedExt, canonicalMime, generateObjectKey(detectedExt));
+        return new ValidatedImageDTO(bytes, detectedExt, canonicalMime, generateObjectKey(detectedExt));
     }
 
-    public static ValidatedAudio validateAudio(AudioPresignDTO request) {
+    public static ValidatedAudioDTO validateAudio(AudioPresignDTO request) {
         if (request == null || request.getFileName() == null || request.getFileName().isBlank()) {
             throw new IllegalArgumentException("音频文件名不能为空");
         }
@@ -157,7 +156,7 @@ public class StorageFileValidator {
         }
 
         String canonicalMime = CANONICAL_AUDIO_MIME.get(extension);
-        return new ValidatedAudio(extension, canonicalMime, TEMP_AUDIO_PREFIX + generateObjectKey(extension));
+        return new ValidatedAudioDTO(extension, canonicalMime, TEMP_AUDIO_PREFIX + generateObjectKey(extension));
     }
 
     public static String toFinalAudioKey(String tempKey) {
@@ -197,22 +196,5 @@ public class StorageFileValidator {
             throw new IllegalArgumentException("音频仅支持 mp3、flac 或 wav 格式");
         }
         return baseName.substring(dot + 1).toLowerCase(Locale.ROOT);
-    }
-
-    @Getter
-    @AllArgsConstructor
-    public static class ValidatedImage {
-        private byte[] bytes;
-        private String extension;
-        private String contentType;
-        private String objectKey;
-    }
-
-    @Getter
-    @AllArgsConstructor
-    public static class ValidatedAudio {
-        private String extension;
-        private String contentType;
-        private String objectKey;
     }
 }

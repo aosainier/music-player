@@ -1,4 +1,4 @@
-package com.example.firstspringboot.utils;
+package com.example.firstspringboot.common;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;

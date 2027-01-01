@@ -14,7 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-public final class ThemeIntentMatcher {
+public class ThemeIntentUtil {
 
     private static final Map<String, List<String>> LANGUAGE = tags(
             "中文", "中文|国语|华语|普通话|chinese|mandarin",
@@ -42,7 +42,7 @@ public final class ThemeIntentMatcher {
             "伤感", "伤感|伤心|悲伤|失恋|忧郁|难过|sad|melancholy",
             "热血", "热血|励志|激昂|振奋|激情|兴奋|uplifting|powerful|energetic");
 
-    private ThemeIntentMatcher() {
+    private ThemeIntentUtil() {
     }
 
     public static Intent parse(String query) {
@@ -57,7 +57,9 @@ public final class ThemeIntentMatcher {
     public static String title(Intent intent, String query) {
         List<String> parts = new ArrayList<>();
         for (String value : Arrays.asList(intent.getScene(), intent.getTempo(), intent.getMood(), intent.getLanguage())) {
-            if (value != null) parts.add(value);
+            if (value != null) {
+                parts.add(value);
+            }
         }
         String title = parts.isEmpty() ? query.strip() : String.join(" · ", parts);
         return title.substring(0, Math.min(48, title.length())) + "歌单";
@@ -89,14 +91,18 @@ public final class ThemeIntentMatcher {
 
         if (intent.getLanguage() != null) {
             expected++;
-            if (!languageMatches(intent.getLanguage(), genre, lyrics)) return null;
+            if (!languageMatches(intent.getLanguage(), genre, lyrics)) {
+                return null;
+            }
             matched++;
             reasons.add(intent.getLanguage() + "语种线索");
         }
         if (intent.getTempo() != null) {
             expected++;
             String knownTempo = firstMatch(genre, TEMPO);
-            if (knownTempo != null && !knownTempo.equals(intent.getTempo())) return null;
+            if (knownTempo != null && !knownTempo.equals(intent.getTempo())) {
+                return null;
+            }
             if (contains(content, TEMPO.get(intent.getTempo()))) {
                 matched++;
                 reasons.add(intent.getTempo() + "节奏线索");
@@ -124,8 +130,12 @@ public final class ThemeIntentMatcher {
         double semantic = similarity == null || similarity < 0.60 ? 0 : similarity;
         double languageMatch = intent.getLanguage() == null ? 0 : 1;
         boolean substantive = matched > languageMatch || keywordMatch;
-        if (!substantive && semantic == 0 && (expected != 1 || languageMatch == 0)) return null;
-        if (semantic > 0) reasons.add("语义相似");
+        if (!substantive && semantic == 0 && (expected != 1 || languageMatch == 0)) {
+            return null;
+        }
+        if (semantic > 0) {
+            reasons.add("语义相似");
+        }
         double lexical = expected == 0 ? (keywordMatch ? 1 : 0)
                 : Math.min(1, (matched + (keywordMatch ? 0.5 : 0)) / expected);
         double score = semantic == 0 ? lexical : 0.65 * lexical + 0.35 * semantic;
@@ -138,7 +148,9 @@ public final class ThemeIntentMatcher {
             return requested.equals(known) || "中文".equals(requested) && "粤语".equals(known);
         }
         // 仅凭歌手名与歌名的文字类型无法确认演唱语言。
-        if (lyric == null || lyric.isBlank()) return false;
+        if (lyric == null || lyric.isBlank()) {
+            return false;
+        }
         long han = lyric.codePoints().filter(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN).count();
         long kana = lyric.codePoints().filter(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HIRAGANA
                 || Character.UnicodeScript.of(c) == Character.UnicodeScript.KATAKANA).count();

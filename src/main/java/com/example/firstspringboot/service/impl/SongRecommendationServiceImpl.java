@@ -9,7 +9,7 @@ import com.example.firstspringboot.mapper.SongPlayEventMapper;
 import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.SongRecommendationService;
 import com.example.firstspringboot.utils.SongVisibilityUtil;
-import com.example.firstspringboot.utils.ThemeIntentMatcher;
+import com.example.firstspringboot.utils.ThemeIntentUtil;
 import com.example.firstspringboot.vo.SongRecommendationVO;
 import com.example.firstspringboot.vo.SongVO;
 import com.example.firstspringboot.vo.ThemeSearchVO;
@@ -179,14 +179,14 @@ public class SongRecommendationServiceImpl implements SongRecommendationService 
             throw new IllegalArgumentException("主题和推荐数量不符合要求");
         }
         query = query.strip();
-        var intent = ThemeIntentMatcher.parse(query);
+        var intent = ThemeIntentUtil.parse(query);
         Map<Long, Double> similarities = themeSemanticClient.search(query, THEME_CANDIDATE_LIMIT);
         Map<Long, Song> candidates = new LinkedHashMap<>();
         if (!similarities.isEmpty()) {
             addPublic(candidates, songMapper.selectList(SongVisibilityUtil.publicQuery().in(Song::getId, similarities.keySet())));
         }
 
-        List<String> terms = ThemeIntentMatcher.candidateTerms(intent, query);
+        List<String> terms = ThemeIntentUtil.candidateTerms(intent, query);
         if (!terms.isEmpty()) {
             var queryWrapper = SongVisibilityUtil.publicQuery().and(match -> {
                 for (String term : terms) {
@@ -211,13 +211,13 @@ public class SongRecommendationServiceImpl implements SongRecommendationService 
         }
         List<SongRecommendationVO> ranked = new ArrayList<>();
         for (Song song : candidates.values()) {
-            SongRecommendationVO match = ThemeIntentMatcher.score(intent, query, song,
+            SongRecommendationVO match = ThemeIntentUtil.score(intent, query, song,
                     excerpts.get(song.getId()), similarities.get(song.getId()));
             if (match != null) {
                 ranked.add(match);
             }
         }
-        return new ThemeSearchVO(ThemeIntentMatcher.title(intent, query), intent, sorted(ranked, limit));
+        return new ThemeSearchVO(ThemeIntentUtil.title(intent, query), intent, sorted(ranked, limit));
     }
 
     private static void addPublic(Map<Long, Song> candidates, List<Song> rows) {

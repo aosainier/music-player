@@ -1,6 +1,5 @@
 package com.example.firstspringboot.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.firstspringboot.utils.SongVisibilityUtil;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.enums.SongRankType;
@@ -132,7 +131,7 @@ public class SongRankServiceImpl implements SongRankService {
 
     private List<SongRankVO> newSongs(String dayKey, int limit) {
         // 与 create_time 的数据库默认值使用相同的时区，并共用公开可见性规则过滤下架/封禁歌曲。
-        List<Song> songs = songMapper.selectList(SongVisibilityUtil.applyPublicFilter(new LambdaQueryWrapper<Song>())
+        List<Song> songs = songMapper.selectList(SongVisibilityUtil.publicQuery()
                 .apply("create_time BETWEEN DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) AND CURRENT_TIMESTAMP"))
                 .stream()
                 .filter(SongVisibilityUtil::isPubliclyVisible)

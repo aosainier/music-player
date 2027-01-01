@@ -1,10 +1,10 @@
 package com.example.firstspringboot.service.impl;
 
+import com.example.firstspringboot.common.LocalAudio;
 import com.example.firstspringboot.config.LyricProperties;
+import com.example.firstspringboot.dto.AudioVersionDTO;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.mapper.SongMapper;
-import com.example.firstspringboot.dto.AudioVersionDTO;
-import com.example.firstspringboot.utils.LocalAudio;
 import com.example.firstspringboot.service.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

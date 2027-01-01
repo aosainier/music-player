@@ -5,7 +5,7 @@ import com.example.firstspringboot.dto.StorageObjectStatDTO;
 import com.example.firstspringboot.enums.ImageCategory;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.service.StorageService;
-import com.example.firstspringboot.utils.StorageFileValidator;
+import com.example.firstspringboot.utils.StorageFileUtil;
 import com.example.firstspringboot.vo.FileUploadVO;
 import com.example.firstspringboot.vo.PresignUploadVO;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -43,7 +43,7 @@ public class LocalStorageServiceImpl implements StorageService {
 
     @Override
     public FileUploadVO uploadImage(MultipartFile file, ImageCategory category) {
-        var validated = StorageFileValidator.validateImage(file);
+        var validated = StorageFileUtil.validateImage(file);
         String folder = category.folder();
         Path target = rootDirectory.resolve(folder).resolve(validated.getObjectKey()).normalize();
         if (!target.startsWith(rootDirectory.toAbsolutePath().normalize()) && !target.startsWith(rootDirectory.normalize())) {
@@ -61,7 +61,7 @@ public class LocalStorageServiceImpl implements StorageService {
 
     @Override
     public PresignUploadVO presignAudioUpload(AudioPresignDTO request) {
-        StorageFileValidator.validateAudio(request);
+        StorageFileUtil.validateAudio(request);
         throw new BusinessException("当前为本地存储兼容模式，请启用 MinIO（MINIO_ENABLED=true）后使用音频直传");
     }
 

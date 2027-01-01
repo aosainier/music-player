@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.firstspringboot.config.LyricProperties;
 import com.example.firstspringboot.config.MinioProperties;
+import com.example.firstspringboot.dto.CoverImageDTO;
+import com.example.firstspringboot.dto.MinioLocationDTO;
 import com.example.firstspringboot.entity.Song;
 import com.example.firstspringboot.entity.SongLike;
 import com.example.firstspringboot.exception.BusinessException;
@@ -13,9 +15,9 @@ import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.SongService;
 import com.example.firstspringboot.service.StorageService;
-import com.example.firstspringboot.utils.Id3LyricParser;
+import com.example.firstspringboot.utils.AudioUrlUtil;
+import com.example.firstspringboot.utils.Id3Util;
 import com.example.firstspringboot.utils.SongVisibilityUtil;
-import com.example.firstspringboot.utils.StorageFileValidator;
 import com.example.firstspringboot.vo.SongCoverVO;
 import com.example.firstspringboot.vo.SongLikeVO;
 import com.example.firstspringboot.vo.SongPlayUrlVO;
@@ -116,15 +118,9 @@ public class SongServiceImpl implements SongService {
         }
 
         String rawUrl = song.getUrl().trim();
-        if (rawUrl.startsWith(StorageFileValidator.MINIO_PREFIX)) {
-            String rest = rawUrl.substring(StorageFileValidator.MINIO_PREFIX.length());
-            int slash = rest.indexOf('/');
-            if (slash <= 0 || slash == rest.length() - 1) {
-                throw new BusinessException("歌曲音频地址无效");
-            }
-            String bucket = rest.substring(0, slash).trim();
-            String objectKey = rest.substring(slash + 1).trim();
-            if (bucket.isEmpty() || objectKey.isEmpty() || objectKey.contains("..") || objectKey.contains("\\")) {
+        if (rawUrl.startsWith(AudioUrlUtil.MINIO_PREFIX)) {
+            MinioLocationDTO location = AudioUrlUtil.parseMinioLocation(rawUrl);
+            if (location == null) {
                 throw new BusinessException("歌曲音频地址无效");
             }
             StorageService storage = storageServiceProvider == null ? null : storageServiceProvider.getIfAvailable();
@@ -134,7 +130,7 @@ public class SongServiceImpl implements SongService {
             int expireSeconds = minioProperties != null
                     ? minioProperties.getPlayUrlExpireSeconds()
                     : DEFAULT_PLAY_URL_EXPIRE_SECONDS;
-            String signedUrl = storage.presignAudioRead(bucket, objectKey, expireSeconds);
+            String signedUrl = storage.presignAudioRead(location.getBucket(), location.getObjectKey(), expireSeconds);
             Instant expiresAt = Instant.now(clock).plusSeconds(expireSeconds);
             return new SongPlayUrlVO(song.getId(), signedUrl, expiresAt, expireSeconds, true);
         }
@@ -256,11 +252,11 @@ public class SongServiceImpl implements SongService {
         }
         File audio = resolveAudio(song);
         if (audio != null) {
-            Id3LyricParser.CoverImage cover = Id3LyricParser.readCover(audio);
+            CoverImageDTO cover = Id3Util.readCover(audio);
             if (cover != null) {
                 Files.createDirectories(Path.of(COVER_DIR));
-                Files.write(Path.of(COVER_DIR, id + "." + cover.ext()), cover.data());
-                return imageResult(cover.data(), cover.ext());
+                Files.write(Path.of(COVER_DIR, id + "." + cover.getExtension()), cover.getData());
+                return imageResult(cover.getData(), cover.getExtension());
             }
         }
         return null;

@@ -14,7 +14,7 @@ import com.example.firstspringboot.mapper.SongLyricJobMapper;
 import com.example.firstspringboot.mapper.SongLyricMapper;
 import com.example.firstspringboot.service.LyricAudioService;
 import com.example.firstspringboot.service.LyricGenerationService;
-import com.example.firstspringboot.utils.Id3LyricParser;
+import com.example.firstspringboot.utils.Id3Util;
 import com.example.firstspringboot.utils.LrcUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
@@ -210,7 +210,7 @@ public class LyricGenerationServiceImpl implements LyricGenerationService {
             String embedded;
             LyricWorkerResultDTO result;
             try (var localAudio = lyricAudioService.materialize(job.getSongId(), audio)) {
-                embedded = Id3LyricParser.readLyrics(localAudio.getPath().toFile());
+                embedded = Id3Util.readLyrics(localAudio.getPath().toFile());
                 if (!recordStage(job, token, "RECOGNIZING")) {
                     return;
                 }

@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.firstspringboot.entity.User;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.mapper.UserMapper;
-import com.example.firstspringboot.utils.StorageFileValidator;
+import com.example.firstspringboot.utils.StorageFileUtil;
 import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
 import lombok.NoArgsConstructor;
@@ -60,7 +60,7 @@ class AvatarStorage {
         }
 
         Files.createDirectories(directory);
-        String extension = StorageFileValidator.imageExtension(contents);
+        String extension = StorageFileUtil.imageExtension(contents);
         String fileName = UUID.randomUUID() + "." + extension;
         Files.write(directory.resolve(fileName), contents, StandardOpenOption.CREATE_NEW);
         String avatarUrl = URL_PREFIX + fileName;

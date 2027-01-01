@@ -15,7 +15,7 @@ import java.util.Date;
 public class JwtUtil {
 
     @Resource
-    private JwtProperties props;
+    private JwtProperties jwtProperties;
 
     /**
      * 根据会话服务传入的 jti、iat 和 exp 签发或重建令牌。同一会话轮换时沿用 family。
@@ -52,7 +52,7 @@ public class JwtUtil {
     private SecretKey getSecretKey() {
 
         return Keys.hmacShaKeyFor(
-                props.getSecret().getBytes(StandardCharsets.UTF_8)
+                jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8)
         );
     }
 }

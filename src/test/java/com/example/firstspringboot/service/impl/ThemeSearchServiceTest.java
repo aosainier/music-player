@@ -6,7 +6,7 @@ import com.example.firstspringboot.enums.SongAuditStatus;
 import com.example.firstspringboot.enums.SongPublishStatus;
 import com.example.firstspringboot.mapper.SongLyricMapper;
 import com.example.firstspringboot.mapper.SongMapper;
-import com.example.firstspringboot.utils.ThemeIntentMatcher;
+import com.example.firstspringboot.utils.ThemeIntentUtil;
 import com.example.firstspringboot.vo.SongRecommendationVO;
 import com.example.firstspringboot.vo.ThemeSearchVO.Intent;
 import com.example.firstspringboot.exception.UnauthorizedException;
@@ -60,7 +60,7 @@ class ThemeSearchServiceTest {
 
     @Test
     void extractsNaturalLanguageIntent() {
-        var intent = ThemeIntentMatcher.parse("适合晚上一个人散步听的舒缓中文歌");
+        var intent = ThemeIntentUtil.parse("适合晚上一个人散步听的舒缓中文歌");
         assertEquals(new Intent("中文", "舒缓", "夜晚散步", "放松"), intent);
     }
 

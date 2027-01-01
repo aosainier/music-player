@@ -7,7 +7,7 @@ import com.example.firstspringboot.enums.FileUploadStatus;
 import com.example.firstspringboot.enums.FileUploadType;
 import com.example.firstspringboot.mapper.FileUploadRecordMapper;
 import com.example.firstspringboot.service.StorageService;
-import com.example.firstspringboot.utils.StorageFileValidator;
+import com.example.firstspringboot.utils.StorageFileUtil;
 import com.example.firstspringboot.vo.FileUploadCleanupVO;
 import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
@@ -58,7 +58,7 @@ public class FileUploadCleanupTask {
                         .or().eq(FileUploadRecord::getStatus, FileUploadStatus.BOUND)
                         .le(FileUploadRecord::getExpiresAt, now)
                         .isNull(FileUploadRecord::getTempCleanedAt)
-                        .likeRight(FileUploadRecord::getObjectKey, StorageFileValidator.TEMP_AUDIO_PREFIX))
+                        .likeRight(FileUploadRecord::getObjectKey, StorageFileUtil.TEMP_AUDIO_PREFIX))
                 .orderByAsc(FileUploadRecord::getExpiresAt, FileUploadRecord::getId)
                 .last("LIMIT " + BATCH_LIMIT));
 
@@ -80,7 +80,7 @@ public class FileUploadCleanupTask {
                 if (expired && isTemporaryKey(locked.getObjectKey())) {
                     // 固化成功后若作品事务回滚，还需回收未关联的正式副本。
                     storageService.deleteObject(locked.getBucket(),
-                            StorageFileValidator.toFinalAudioKey(locked.getObjectKey()));
+                            StorageFileUtil.toFinalAudioKey(locked.getObjectKey()));
                 }
                 LambdaUpdateWrapper<FileUploadRecord> cleanup = new LambdaUpdateWrapper<FileUploadRecord>()
                         .eq(FileUploadRecord::getId, locked.getId())
@@ -114,6 +114,6 @@ public class FileUploadCleanupTask {
     }
 
     private static boolean isTemporaryKey(String key) {
-        return key != null && key.startsWith(StorageFileValidator.TEMP_AUDIO_PREFIX);
+        return key != null && key.startsWith(StorageFileUtil.TEMP_AUDIO_PREFIX);
     }
 }

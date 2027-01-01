@@ -12,7 +12,7 @@ import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.mapper.UserMapper;
 import com.example.firstspringboot.service.StorageMigrationService;
 import com.example.firstspringboot.service.StorageService;
-import com.example.firstspringboot.utils.StorageFileValidator;
+import com.example.firstspringboot.utils.AudioUrlUtil;
 import com.example.firstspringboot.vo.MigrationReportVO;
 import com.example.firstspringboot.vo.RollbackReportVO;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -226,7 +226,7 @@ public class StorageMigrationServiceImpl implements StorageMigrationService {
                     String targetKey = "legacy/" + sha256 + "/" + fileName;
                     copyAndVerify(localFile, bucket, targetKey, guessContentType(fileName), sha256);
                     long size = Files.size(localFile);
-                    String newRef = StorageFileValidator.MINIO_PREFIX + bucket + "/" + targetKey;
+                    String newRef = AudioUrlUtil.MINIO_PREFIX + bucket + "/" + targetKey;
                     manifest.add(new MigrationMappingEntryDTO("SONG_AUDIO", song.getId(), oldRef, newRef,
                             bucket, targetKey, size, sha256, Instant.now()));
                 } catch (Exception e) {

@@ -7,7 +7,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 /**
  * 从当前 HTTP 请求上下文取请求信息的统一入口，替代各业务类里的重复实现。
  */
-public final class WebRequestUtil {
+public class WebRequestUtil {
 
     private WebRequestUtil() {
     }

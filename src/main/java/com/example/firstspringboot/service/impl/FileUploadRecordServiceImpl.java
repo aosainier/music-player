@@ -15,7 +15,7 @@ import com.example.firstspringboot.security.LoginUserContext;
 import com.example.firstspringboot.service.AudioIntegrityVerifier;
 import com.example.firstspringboot.service.FileUploadRecordService;
 import com.example.firstspringboot.service.StorageService;
-import com.example.firstspringboot.utils.StorageFileValidator;
+import com.example.firstspringboot.utils.StorageFileUtil;
 import com.example.firstspringboot.vo.AudioVerifyVO;
 import com.example.firstspringboot.vo.FileUploadVO;
 import com.example.firstspringboot.vo.PresignUploadVO;
@@ -168,7 +168,7 @@ public class FileUploadRecordServiceImpl implements FileUploadRecordService {
                     bucket, tempKey, record.getFinalObjectKey());
         }
         requireUnexpired(record);
-        if (!tempKey.startsWith(StorageFileValidator.TEMP_AUDIO_PREFIX)) {
+        if (!tempKey.startsWith(StorageFileUtil.TEMP_AUDIO_PREFIX)) {
             throw new BusinessException("音频上传路径无效，请重新上传");
         }
 
@@ -189,7 +189,7 @@ public class FileUploadRecordServiceImpl implements FileUploadRecordService {
             }
         }
 
-        String finalKey = StorageFileValidator.toFinalAudioKey(tempKey);
+        String finalKey = StorageFileUtil.toFinalAudioKey(tempKey);
         storageService.copyObject(bucket, tempKey, bucket, finalKey, record.getObjectEtag());
         return new BoundAudioDTO(false, null, record.getId(), bucket, tempKey, finalKey);
     }

@@ -2,7 +2,7 @@ package com.example.firstspringboot.service.impl;
 
 import com.example.firstspringboot.config.MinioProperties;
 import com.example.firstspringboot.dto.AudioPresignDTO;
-import com.example.firstspringboot.utils.StorageFileValidator;
+import com.example.firstspringboot.utils.StorageFileUtil;
 import com.example.firstspringboot.enums.ImageCategory;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.vo.FileUploadVO;
@@ -134,7 +134,7 @@ class MinioStorageServiceImplTest {
 
     @Test
     void rejectsOversizedDisguisedOrUnsupportedImages() throws Exception {
-        byte[] oversized = new byte[(int) StorageFileValidator.MAX_IMAGE_BYTES + 1];
+        byte[] oversized = new byte[(int) StorageFileUtil.MAX_IMAGE_BYTES + 1];
         System.arraycopy(JPEG_BYTES, 0, oversized, 0, JPEG_BYTES.length);
 
         assertThatIllegalArgumentException()
@@ -167,7 +167,7 @@ class MinioStorageServiceImplTest {
         PresignUploadVO mp3 = service.presignAudioUpload(
                 new AudioPresignDTO("track.mp3", 12_345_678L, "audio/mpeg"));
         PresignUploadVO flac = service.presignAudioUpload(
-                new AudioPresignDTO("../dir/song.FLAC", StorageFileValidator.MAX_AUDIO_BYTES, "audio/flac"));
+                new AudioPresignDTO("../dir/song.FLAC", StorageFileUtil.MAX_AUDIO_BYTES, "audio/flac"));
         PresignUploadVO wav = service.presignAudioUpload(
                 new AudioPresignDTO("demo.wav", 1024L, null));
 
@@ -176,7 +176,7 @@ class MinioStorageServiceImplTest {
         assertThat(mp3.getBucket()).isEqualTo("music-audio");
         assertThat(mp3.getObjectKey()).startsWith("tmp/").endsWith(".mp3");
         assertThat(mp3.getExpiresInSeconds()).isEqualTo(600);
-        assertThat(mp3.getMaxSizeBytes()).isEqualTo(StorageFileValidator.MAX_AUDIO_BYTES);
+        assertThat(mp3.getMaxSizeBytes()).isEqualTo(StorageFileUtil.MAX_AUDIO_BYTES);
 
         assertThat(flac.getObjectKey()).endsWith(".flac").doesNotContain("..");
         assertThat(wav.getContentType()).isEqualTo("audio/wav");
@@ -191,7 +191,7 @@ class MinioStorageServiceImplTest {
     void rejectsInvalidAudioFormatsMimeMismatchAndOversizedFiles() throws Exception {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> service.presignAudioUpload(
-                        new AudioPresignDTO("track.mp3", StorageFileValidator.MAX_AUDIO_BYTES + 1, "audio/mpeg")))
+                        new AudioPresignDTO("track.mp3", StorageFileUtil.MAX_AUDIO_BYTES + 1, "audio/mpeg")))
                 .withMessageContaining("50MB");
 
         assertThatIllegalArgumentException()

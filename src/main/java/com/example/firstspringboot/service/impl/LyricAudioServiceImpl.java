@@ -1,5 +1,6 @@
 package com.example.firstspringboot.service.impl;
 
+import com.example.firstspringboot.common.LocalAudio;
 import com.example.firstspringboot.config.LyricProperties;
 import com.example.firstspringboot.dto.AudioVersionDTO;
 import com.example.firstspringboot.dto.MinioLocationDTO;
@@ -8,7 +9,6 @@ import com.example.firstspringboot.mapper.SongMapper;
 import com.example.firstspringboot.service.LyricAudioService;
 import com.example.firstspringboot.service.StorageService;
 import com.example.firstspringboot.utils.AudioUrlUtil;
-import com.example.firstspringboot.utils.LocalAudio;
 import com.example.firstspringboot.utils.LrcUtil;
 import jakarta.annotation.Resource;
 import org.springframework.beans.factory.ObjectProvider;

@@ -6,7 +6,7 @@ import com.example.firstspringboot.dto.StorageObjectStatDTO;
 import com.example.firstspringboot.enums.ImageCategory;
 import com.example.firstspringboot.exception.BusinessException;
 import com.example.firstspringboot.service.StorageService;
-import com.example.firstspringboot.utils.StorageFileValidator;
+import com.example.firstspringboot.utils.StorageFileUtil;
 import com.example.firstspringboot.vo.FileUploadVO;
 import com.example.firstspringboot.vo.PresignUploadVO;
 import io.minio.BucketExistsArgs;
@@ -113,7 +113,7 @@ public class MinioStorageServiceImpl implements StorageService, ApplicationRunne
 
     @Override
     public FileUploadVO uploadImage(MultipartFile file, ImageCategory category) {
-        var validated = StorageFileValidator.validateImage(file);
+        var validated = StorageFileUtil.validateImage(file);
         String bucket = resolveImageBucket(category);
         ensureBucketsReady();
 
@@ -135,7 +135,7 @@ public class MinioStorageServiceImpl implements StorageService, ApplicationRunne
 
     @Override
     public PresignUploadVO presignAudioUpload(AudioPresignDTO request) {
-        var validated = StorageFileValidator.validateAudio(request);
+        var validated = StorageFileUtil.validateAudio(request);
         String bucket = minioProperties.getBuckets().getAudio();
         int expireSeconds = minioProperties.getPresignExpireSeconds();
         ensureBucketsReady();
@@ -161,7 +161,7 @@ public class MinioStorageServiceImpl implements StorageService, ApplicationRunne
                 "PUT",
                 validated.getContentType(),
                 expireSeconds,
-                StorageFileValidator.MAX_AUDIO_BYTES,
+                StorageFileUtil.MAX_AUDIO_BYTES,
                 objectUrl
         );
     }

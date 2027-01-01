@@ -4,7 +4,7 @@ package com.example.firstspringboot.utils;
  * 手机号格式校验的唯一定义处：登录发码、短信登录、手机绑定、密码重置共用，
  * 避免多处正则漂移。
  */
-public final class PhoneUtil {
+public class PhoneUtil {
 
     private PhoneUtil() {
     }

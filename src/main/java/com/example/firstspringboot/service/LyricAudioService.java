@@ -1,6 +1,6 @@
 package com.example.firstspringboot.service;
 
-import com.example.firstspringboot.utils.LocalAudio;
+import com.example.firstspringboot.common.LocalAudio;
 import com.example.firstspringboot.dto.AudioVersionDTO;
 
 import java.io.IOException;

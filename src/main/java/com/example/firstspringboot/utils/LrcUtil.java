@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 /**
  * LRC 工具：时间戳格式化、时间戳歌词识别、LRC 与纯文本互转
  */
-public final class LrcUtil {
+public class LrcUtil {
 
     /** 行内时间戳，例如 [00:12.34]、[0:12] */
     private static final Pattern TIMESTAMP =
@@ -52,12 +52,16 @@ public final class LrcUtil {
 
     /** LRC/纯文本 -> 纯文本（每行一句），用作对齐的已知输入；时间戳与元数据标签一并剥离。 */
     public static String stripToRaw(String lrcOrPlain) {
-        if (lrcOrPlain == null || lrcOrPlain.isBlank()) return "";
+        if (lrcOrPlain == null || lrcOrPlain.isBlank()) {
+            return "";
+        }
         StringBuilder sb = new StringBuilder();
         for (String line : lrcOrPlain.split("\\r\\n|[\\r\\n]")) {
             String t = METADATA_TAG.matcher(line).replaceAll("");
             t = TIMESTAMP.matcher(t).replaceAll("").strip();
-            if (!t.isEmpty()) sb.append(t).append('\n');
+            if (!t.isEmpty()) {
+                sb.append(t).append('\n');
+            }
         }
         return sb.toString().strip();
     }

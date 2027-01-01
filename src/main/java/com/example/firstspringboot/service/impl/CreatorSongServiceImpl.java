@@ -35,7 +35,7 @@ import com.example.firstspringboot.service.CreatorSongService;
 import com.example.firstspringboot.service.FileUploadRecordService;
 import com.example.firstspringboot.service.LyricGenerationService;
 import com.example.firstspringboot.utils.SongVisibilityUtil;
-import com.example.firstspringboot.utils.StorageFileValidator;
+import com.example.firstspringboot.utils.AudioUrlUtil;
 import com.example.firstspringboot.vo.CreatorSongVO;
 import com.example.firstspringboot.vo.CreatorStatsOverviewVO;
 import com.example.firstspringboot.vo.PageVO;
@@ -126,7 +126,7 @@ public class CreatorSongServiceImpl implements CreatorSongService {
         song.setAlbum(album);
         song.setGenre(genre);
         song.setCover(coverUrl);
-        song.setUrl(StorageFileValidator.MINIO_PREFIX + bound.getBucket() + "/" + bound.getFinalKey());
+        song.setUrl(AudioUrlUtil.MINIO_PREFIX + bound.getBucket() + "/" + bound.getFinalKey());
         song.setDuration(request.getDuration());
         song.setPlayCount(0L);
         song.setLikeCount(0L);

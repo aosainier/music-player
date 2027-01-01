@@ -51,7 +51,7 @@ class AuthSessionServiceTest {
         user.setId(12L);
         user.setPassword("original-password-hash");
         user.setStatus(1);
-        ReflectionTestUtils.setField(jwt, "props", properties);
+        ReflectionTestUtils.setField(jwt, "jwtProperties", properties);
         ReflectionTestUtils.setField(service, "jwtUtil", jwt);
         ReflectionTestUtils.setField(service, "jwtProperties", properties);
         ReflectionTestUtils.setField(service, "userMapper", users);

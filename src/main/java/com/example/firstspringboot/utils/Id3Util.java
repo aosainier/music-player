@@ -1,5 +1,6 @@
 package com.example.firstspringboot.utils;
 
+import com.example.firstspringboot.dto.CoverImageDTO;
 import org.jaudiotagger.audio.AudioFile;
 import org.jaudiotagger.audio.AudioFileIO;
 import org.jaudiotagger.tag.FieldKey;
@@ -9,11 +10,11 @@ import org.jaudiotagger.tag.images.Artwork;
 import java.io.File;
 
 /**
- * 从 MP3 的 ID3 标签里读取内嵌歌词（USLT / lyrics）
+ * 从 MP3 的 ID3 标签里读取内嵌歌词和封面。
  */
-public final class Id3LyricParser {
+public class Id3Util {
 
-    private Id3LyricParser() {
+    private Id3Util() {
     }
 
     /**
@@ -46,7 +47,7 @@ public final class Id3LyricParser {
     /**
      * 读取内嵌封面（APIC 帧），读不到返回 null
      */
-    public static CoverImage readCover(File file) {
+    public static CoverImageDTO readCover(File file) {
         if (file == null || !file.exists()) {
             return null;
         }
@@ -60,14 +61,10 @@ public final class Id3LyricParser {
                 return null;
             }
             String ext = art.getMimeType() != null && art.getMimeType().toLowerCase().contains("png") ? "png" : "jpg";
-            return new CoverImage(art.getBinaryData(), ext);
+            return new CoverImageDTO(art.getBinaryData(), ext);
         } catch (Exception e) {
             // 没有 APIC 帧或非 MP3，走 404 由前端回退默认图
             return null;
         }
-    }
-
-    /** 内嵌封面：图片字节 + 扩展名 */
-    public record CoverImage(byte[] data, String ext) {
     }
 }
