@@ -3,10 +3,12 @@ package com.example.firstspringboot.enums;
 import java.util.Locale;
 
 /**
- * 普通图片上传分类：对应不同的存储桶或本地子目录。
+ * 图片上传分类，用于选择存储桶或本地子目录
  */
 public enum ImageCategory {
+
     AVATAR("avatar"),
+
     COVER("cover");
 
     private final String folder;

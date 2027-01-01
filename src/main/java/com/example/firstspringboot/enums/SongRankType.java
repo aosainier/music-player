@@ -5,8 +5,26 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.WeekFields;
 import java.util.Locale;
 
+/**
+ * 歌曲排行榜类型
+ */
 public enum SongRankType {
-    DAY, WEEK, MONTH, NEW, SURGE;
+
+    DAY,
+
+    WEEK,
+
+    MONTH,
+
+    /**
+     * 新歌榜复用日榜热度，不单独生成 Redis 键
+     */
+    NEW,
+
+    /**
+     * 飙升榜，按今日与昨日的热度变化计算
+     */
+    SURGE;
 
     private static final DateTimeFormatter MONTH_FORMAT = DateTimeFormatter.ofPattern("uuuuMM", Locale.ROOT);
 
