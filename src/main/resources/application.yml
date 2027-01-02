@@ -8,6 +8,9 @@ management:
         include: prometheus
 
 spring:
+  application:
+    name: first-springboot
+
   config:
     import: 'optional:file:./.env[.properties]'
   datasource:

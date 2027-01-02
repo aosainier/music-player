@@ -16,10 +16,20 @@ import org.springframework.stereotype.Component;
 
 import java.util.function.Consumer;
 
+/**
+ * 一起听歌房间广播：本实例直接回调本地订阅者，同时通过 Redis 频道
+ * 跨实例转发房间快照。Redis 暂不可用时只记录 debug 日志并降级，
+ * 由定时任务按固定间隔重试订阅恢复。
+ */
 @Slf4j
 @Component
 public class RoomBroadcast {
+
+    /** 房间快照广播的 Redis 频道 */
     private static final String CHANNEL = "listen:events:v1";
+
+    /** 订阅断开后的重连间隔（毫秒） */
+    private static final long RECONNECT_INTERVAL_MS = 5000;
 
     @Resource
     private StringRedisTemplate stringRedisTemplate;
@@ -46,11 +56,13 @@ public class RoomBroadcast {
         listener.afterPropertiesSet();
     }
 
+    /** 注册本实例的快照接收回调。 */
     public void subscribe(Consumer<RoomSnapshotVO> receiver) {
         local = receiver;
     }
 
-    @Scheduled(fixedDelay = 5000)
+    /** 定时重连 Redis 订阅，失败时停止监听容器等待下一轮。 */
+    @Scheduled(fixedDelay = RECONNECT_INTERVAL_MS)
     public void connect() {
         if (!listener.isRunning()) {
             try {
@@ -62,6 +74,7 @@ public class RoomBroadcast {
         }
     }
 
+    /** 先本地回调，再经 Redis 频道广播给其他实例；Redis 不可用时静默降级。 */
     public void publish(RoomSnapshotVO snapshot) {
         local.accept(snapshot);
         try {

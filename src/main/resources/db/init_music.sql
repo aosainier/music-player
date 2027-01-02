@@ -1,6 +1,7 @@
 -- =====================================================================
 -- music 库全量初始化脚本（全新建库用：新机器/部署）
--- 已有库应先按版本运行 migrations，再按需重跑本脚本。测试数据仅在缺失时插入。
+-- MySQL 8.0.29+，使用支持 DELIMITER 的客户端，执行账号需有 TRIGGER 权限。
+-- 新库已包含截至 20261228 的结构。已有库按版本执行 migrations，勿用本脚本升级。
 -- =====================================================================
 
 -- 1. 建库（不存在才建，不删库）
@@ -9,6 +10,7 @@ DEFAULT CHARACTER SET utf8mb4
 COLLATE utf8mb4_general_ci;
 
 USE music;
+SET NAMES utf8mb4;
 
 -- 2. 用户表（不存在才建）
 CREATE TABLE IF NOT EXISTS user (
@@ -131,6 +133,83 @@ CREATE TABLE IF NOT EXISTS song_lyric_job (
     KEY idx_lyric_job_dispatch (status, available_at, lease_until),
     CONSTRAINT fk_lyric_job_song FOREIGN KEY (song_id) REFERENCES song(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 歌词调度（与 20261224_lyric_scheduler_v2.sql 同步）。
+-- 两种调度模式都记录任务状态，是否使用 RabbitMQ 由应用开关控制。
+CREATE TABLE IF NOT EXISTS lyric_job_outbox (
+    job_id BIGINT PRIMARY KEY,
+    dispatch_after BIGINT NOT NULL COMMENT '下次允许投递的 Unix 毫秒时间',
+    KEY idx_lyric_outbox_dispatch (dispatch_after, job_id),
+    CONSTRAINT fk_lyric_outbox_job FOREIGN KEY (job_id) REFERENCES song_lyric_job(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='歌词任务调度 Outbox';
+
+CREATE TABLE IF NOT EXISTS lyric_job_stage (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    job_id BIGINT NOT NULL,
+    attempt INT NOT NULL,
+    stage VARCHAR(32) NOT NULL,
+    failure_reason VARCHAR(32) DEFAULT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    KEY idx_lyric_stage_job (job_id, id),
+    KEY idx_lyric_stage_failures (created_at, stage, failure_reason),
+    CONSTRAINT fk_lyric_stage_job FOREIGN KEY (job_id) REFERENCES song_lyric_job(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='歌词任务阶段历史';
+
+DELIMITER $$
+CREATE TRIGGER IF NOT EXISTS trg_lyric_job_schedule_insert
+AFTER INSERT ON song_lyric_job
+FOR EACH ROW
+BEGIN
+    IF NEW.status = 'pending' THEN
+        INSERT INTO lyric_job_outbox (job_id, dispatch_after) VALUES (NEW.id, NEW.available_at);
+        INSERT INTO lyric_job_stage (job_id, attempt, stage, failure_reason)
+        VALUES (NEW.id, NEW.attempts, 'QUEUED', NEW.failure_reason);
+    ELSEIF NEW.status = 'running' THEN
+        INSERT INTO lyric_job_outbox (job_id, dispatch_after) VALUES (NEW.id, NEW.lease_until);
+        INSERT INTO lyric_job_stage (job_id, attempt, stage)
+        VALUES (NEW.id, NEW.attempts, 'PREPROCESSING');
+    END IF;
+END$$
+
+CREATE TRIGGER IF NOT EXISTS trg_lyric_job_schedule_update
+AFTER UPDATE ON song_lyric_job
+FOR EACH ROW
+BEGIN
+    IF NEW.status = 'pending' THEN
+        IF OLD.status <> NEW.status OR OLD.available_at <> NEW.available_at THEN
+            INSERT INTO lyric_job_outbox (job_id, dispatch_after) VALUES (NEW.id, NEW.available_at)
+            ON DUPLICATE KEY UPDATE dispatch_after = NEW.available_at;
+        END IF;
+        IF OLD.status <> NEW.status THEN
+            INSERT INTO lyric_job_stage (job_id, attempt, stage, failure_reason)
+            VALUES (NEW.id, NEW.attempts, 'QUEUED', NEW.failure_reason);
+        END IF;
+    ELSEIF NEW.status = 'running' THEN
+        IF OLD.status <> NEW.status OR NOT (OLD.execution_token <=> NEW.execution_token)
+            OR OLD.lease_until <> NEW.lease_until THEN
+            INSERT INTO lyric_job_outbox (job_id, dispatch_after) VALUES (NEW.id, NEW.lease_until)
+            ON DUPLICATE KEY UPDATE dispatch_after = NEW.lease_until;
+        END IF;
+        IF OLD.status <> NEW.status OR NOT (OLD.execution_token <=> NEW.execution_token) THEN
+            INSERT INTO lyric_job_stage (job_id, attempt, stage)
+            VALUES (NEW.id, NEW.attempts, 'PREPROCESSING');
+        END IF;
+    ELSEIF OLD.status <> NEW.status THEN
+        DELETE FROM lyric_job_outbox WHERE job_id = NEW.id;
+        IF NEW.status IN ('ready', 'review', 'failed') THEN
+            INSERT INTO lyric_job_stage (job_id, attempt, stage, failure_reason)
+            VALUES (NEW.id, NEW.attempts,
+                CASE
+                    WHEN NEW.status = 'ready' AND OLD.status = 'running' THEN 'AUTO_PUBLISHED'
+                    WHEN NEW.status = 'ready' THEN 'PUBLISHED'
+                    WHEN NEW.status = 'review' THEN 'REVIEW'
+                    ELSE 'FAILED'
+                END,
+                NEW.failure_reason);
+        END IF;
+    END IF;
+END$$
+DELIMITER ;
 
 -- 5. 歌单表（系统歌单，无 user_id）
 CREATE TABLE IF NOT EXISTS `playlist` (
@@ -264,23 +343,6 @@ PREPARE song_play_event_index_stmt FROM @song_play_event_index_sql;
 EXECUTE song_play_event_index_stmt;
 DEALLOCATE PREPARE song_play_event_index_stmt;
 
--- 7/8. 测试歌曲 + 自创测试歌词（不存在才插入，绝不动现有歌曲；
---      不内置任何账号，演示账号请通过注册接口创建）
-INSERT INTO song (id, name, artist, album, url, audit_status, publish_status)
-SELECT 1, '测试歌曲', '测试歌手', '测试专辑', '/uploads/music/test.mp3', 'APPROVED', 'ONLINE'
-FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM song WHERE id = 1);
-
-INSERT INTO song_lyric (song_id, lrc_content, source)
-SELECT 1, '[00:01.00]清晨的光落在窗台\n[00:05.00]微风翻动旧书页\n[00:09.00]测试歌词轻轻唱\n[00:13.00]旋律伴着咖啡香', 'manual'
-FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM song_lyric WHERE song_id = 1);
-
--- 9. 验证
-SELECT id, name, url, duration, play_count FROM song;
-SELECT COUNT(*) AS playlist_tables FROM information_schema.tables
-WHERE table_schema = 'music' AND table_name IN ('playlist', 'playlist_song');
-
 -- 持久化认证会话
 CREATE TABLE IF NOT EXISTS user_session (
     user_id BIGINT NOT NULL PRIMARY KEY COMMENT '每个账号一个有效登录会话',
@@ -392,3 +454,19 @@ CREATE TABLE IF NOT EXISTS user_theme_playlist_song (
     CONSTRAINT fk_theme_playlist_song_list FOREIGN KEY (playlist_id) REFERENCES user_theme_playlist(id) ON DELETE CASCADE,
     CONSTRAINT fk_theme_playlist_song_song FOREIGN KEY (song_id) REFERENCES song(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='主题歌单歌曲及顺序';
+
+-- 示例歌曲和歌词只在首次插入示例歌曲时成对创建，避免占用已有歌曲的歌词。
+-- 不内置账号，演示账号请通过注册接口创建。
+START TRANSACTION;
+INSERT INTO song (id, name, artist, album, url, audit_status, publish_status)
+SELECT 1, '测试歌曲', '测试歌手', '测试专辑', '/uploads/music/test.mp3', 'APPROVED', 'ONLINE'
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM song WHERE id = 1);
+
+SET @demo_song_created = ROW_COUNT();
+
+INSERT INTO song_lyric (song_id, lrc_content, source)
+SELECT 1, '[00:01.00]清晨的光落在窗台\n[00:05.00]微风翻动旧书页\n[00:09.00]测试歌词轻轻唱\n[00:13.00]旋律伴着咖啡香', 'manual'
+FROM DUAL
+WHERE @demo_song_created = 1 AND NOT EXISTS (SELECT 1 FROM song_lyric WHERE song_id = 1);
+COMMIT;

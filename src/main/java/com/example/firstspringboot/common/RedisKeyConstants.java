@@ -1,9 +1,13 @@
 package com.example.firstspringboot.common;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
 /**
- * Redis Key 常量
+ * Redis Key 常量集中定义，注释说明各业务前缀与过期语义。
  */
-public class RedisKeyConstants {
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class RedisKeyConstants {
 
     /** 滑动窗口限流 Key 前缀 */
     public static final String SLIDING_LIMIT = "sliding:v1:";
@@ -61,7 +65,4 @@ public class RedisKeyConstants {
      * 登录会话快路径缓存 Key 前缀：session:cache:{userId}（短 TTL，只放行不否决）
      */
     public static final String SESSION_CACHE = "session:cache:";
-
-    private RedisKeyConstants() {
-    }
 }

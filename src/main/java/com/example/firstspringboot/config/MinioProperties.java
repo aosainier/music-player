@@ -29,8 +29,10 @@ public class MinioProperties {
     /** 可选：对外返回 URL 及预签名直传地址使用的公网端点，留空则沿用 endpoint。 */
     private String publicEndpoint = "";
 
+    /** MinIO 访问账号（access key）。 */
     private String accessKey = "";
 
+    /** MinIO 访问密钥（secret key）。 */
     private String secretKey = "";
 
     /** 预签名 PUT URL 有效期（秒）。 */
@@ -64,6 +66,7 @@ public class MinioProperties {
         return trimmed;
     }
 
+    /** 业务桶名：audio 为私有音频桶（预签名直传与播放），cover 与 avatar 为公开读桶。 */
     @Data
     public static class Buckets {
 

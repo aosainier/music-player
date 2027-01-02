@@ -22,6 +22,16 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * Spring Security 装配：无状态 JWT 认证，JwtAuthenticationFilter 在
+ * UsernamePasswordAuthenticationFilter 之前解析令牌。按路径白名单放行公开接口，
+ * 其余请求要求登录，创作者与管理端接口按角色控制，方法级权限由
+ * {@code @EnableMethodSecurity} 提供。
+ *
+ * <p>未认证或权限不足进入 Spring Security 时，由认证入口和权限拒绝处理器
+ * 写回 JSON 403；JwtAuthenticationFilter 对无效令牌独立返回 401，
+ * 会话基础设施故障时独立返回 503，均不经过上述 403 处理器。
+ */
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {

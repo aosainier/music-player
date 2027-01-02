@@ -5,8 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * JWT 配置，对应 application.yml 里的 jwt 节点
- * 密钥不入库不进代码，生产环境通过环境变量覆盖（JWT_SECRET / jwt.secret）
+ * JWT 配置，对应 application.yml 里的 jwt 节点。
+ * 密钥不入库不进代码，生产环境通过环境变量覆盖（JWT_SECRET / jwt.secret）。
  */
 @Data
 @Component

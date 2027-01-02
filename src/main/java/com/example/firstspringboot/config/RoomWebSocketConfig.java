@@ -17,6 +17,10 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.Map;
 
+/**
+ * 一起听歌 WebSocket 装配：注册 /ws/rooms 处理器，握手阶段用一次性入场票据
+ * 换取房间访问信息；票据缺失、格式无效或已被消费时拒绝握手并返回 401。
+ */
 @Configuration
 @EnableWebSocket
 public class RoomWebSocketConfig implements WebSocketConfigurer {

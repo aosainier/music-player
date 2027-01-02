@@ -1,12 +1,13 @@
 package com.example.firstspringboot.common;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
 /**
  * 认证风控阈值唯一定义处：密码登录与手机登录共用，避免多处内联数值漂移。
  */
-public class AuthConstants {
-
-    private AuthConstants() {
-    }
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class AuthConstants {
 
     /** 同一来源对同一账号每累计失败 5 次进入来源冷却。 */
     public static final int SOURCE_FAIL_COOLDOWN_THRESHOLD = 5;

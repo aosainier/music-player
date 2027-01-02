@@ -262,9 +262,9 @@ Grafana 允许本机匿名只读访问。管理端口 8081 和 RabbitMQ 指标�
 <summary>本机开发与数据库迁移</summary>
 
 
-依赖：JDK 17、MySQL 8.0、Redis 7、Node.js `^22.18.0 || >=24.12.0`（MinIO 与 Python AI 歌词为可选项）。
+依赖：JDK 17、MySQL 8.0.29+、Redis 7、Node.js `^22.18.0 || >=24.12.0`（MinIO 与 Python AI 歌词为可选项）。
 
-1. **初始化数据库与配置**：执行 `src/main/resources/db/init_music.sql`，复制 `.env.example` 为 `.env` 并填写 MySQL、Redis 与高熵 JWT 密钥（至少 32 字节）。
+1. **初始化数据库与配置**。新库使用支持 `DELIMITER` 的 MySQL 客户端和有建库、建表及 `TRIGGER` 权限的账号，只执行 [init_music.sql](src/main/resources/db/init_music.sql)。已有库参考[迁移对照表](docs/database.md)补齐缺失的版本。复制 `.env.example` 为 `.env` 并填写 MySQL、Redis 与高熵 JWT 密钥（至少 32 字节）。
    已有数据库升级听歌报告时，先在 `music` 库执行[播放会话迁移](src/main/resources/db/migrations/20261226_song_play_session.sql)。累计时长包含登录后的短听和重听，播放次数仍按有效事件统计。历史数据按当时保存的时长计算。
 
    年度统计和报告还需依次执行[分小时收听迁移](src/main/resources/db/migrations/20261227_listening_hour.sql)和[年度报告快照迁移](src/main/resources/db/migrations/20261228_annual_report.sql)。全新安装的初始化脚本已包含这些表。
@@ -321,7 +321,7 @@ npm run build
 
 #### 启用 RabbitMQ 歌词调度
 
-默认使用 MySQL 租约轮询。启用 RabbitMQ 模式前，使用 MySQL 客户端在目标库执行 [Outbox 与阶段历史迁移](src/main/resources/db/migrations/20261224_lyric_scheduler_v2.sql)，然后在 `.env` 中配置 RabbitMQ 账号和密码，并按以下方式启动。
+默认使用 MySQL 租约轮询。新库已包含调度表和触发器。旧库若缺少这些对象，请先停止调度实例并执行 [Outbox 与阶段历史迁移](src/main/resources/db/migrations/20261224_lyric_scheduler_v2.sql)。启用 RabbitMQ 模式时，在 `.env` 中配置 RabbitMQ 账号和密码，并按以下方式启动。
 
 ```powershell
 docker compose -f docker-compose.lyrics.yml up -d
@@ -331,7 +331,7 @@ $env:LYRIC_GENERATION_RABBIT_ENABLED = 'true'
 
 每个应用实例默认并发执行 2 个 Python 任务，可用 `LYRIC_GENERATION_RABBIT_CONCURRENCY` 调整。管理员可查询 `GET /api/admin/lyrics/scheduler/jobs/{jobId}/stages` 和 `GET /api/admin/lyrics/scheduler/failures?hours=24`。
 
-复跑故障测试时，在独立 MySQL 中执行初始化脚本和上述迁移。将 `SPRING_DATASOURCE_URL` 指向 `jdbc:mysql://localhost:<测试端口>/music?useSSL=false`，并同步设置 `LYRIC_TEST_MYSQL_PORT`。为本地测试 RabbitMQ 配置 `LYRIC_TEST_RABBIT_PORT`、`LYRIC_TEST_RABBIT_USER`、`LYRIC_TEST_RABBIT_PASSWORD`。
+复跑故障测试时，在独立 MySQL 空库中只执行初始化脚本。将 `SPRING_DATASOURCE_URL` 指向 `jdbc:mysql://localhost:<测试端口>/music?useSSL=false`，并同步设置 `LYRIC_TEST_MYSQL_PORT`。为本地测试 RabbitMQ 配置 `LYRIC_TEST_RABBIT_PORT`、`LYRIC_TEST_RABBIT_USER`、`LYRIC_TEST_RABBIT_PASSWORD`。
 
 ```powershell
 $env:RUN_MYSQL_LYRIC_TEST = 'true'
